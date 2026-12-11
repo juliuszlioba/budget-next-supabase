@@ -328,8 +328,8 @@ export function MonthScreen({
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-8">
           <div className="grid grid-cols-3 divide-x divide-border px-1 py-1">
             <Stat label="Income" value={<Money value={formatEURWhole(totals.incomeCents + totals.carryCents)} />} onClick={openIncome} />
-            <Stat label="Saved" value={<Money value={formatEURWhole(totals.savingsCents)} />} onClick={openIncome} />
-            <Stat label="Spent" value={<Money value={formatEURWhole(totals.expenseCents)} />} />
+            <Stat label="Savings" value={<Money value={formatEURWhole(totals.savingsCents)} />} onClick={openIncome} />
+            <Stat label="Spending" value={<Money value={formatEURWhole(totals.expenseCents)} />} />
           </div>
           <CategorySpend byCategory={byCategory} catById={catById} emptyText="Nothing spent yet this month." />
         </aside>
