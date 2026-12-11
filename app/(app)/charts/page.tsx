@@ -3,7 +3,7 @@ import { getBudget } from "@/lib/dal/budget";
 import { yearSeries, yearSummary } from "@/lib/domain/charts";
 import { todayIso } from "@/lib/domain/dates";
 import { ChartsScreen } from "@/components/charts/charts-screen";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ChartsSkeleton } from "@/components/skeletons";
 
 async function Charts({ searchParams }: { searchParams: PageProps<"/charts">["searchParams"] }) {
   const { categories, months: allMonths } = await getBudget();
@@ -30,22 +30,7 @@ async function Charts({ searchParams }: { searchParams: PageProps<"/charts">["se
 
 export default function ChartsPage({ searchParams }: PageProps<"/charts">) {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto w-full max-w-xl px-4 pt-6 lg:max-w-6xl lg:px-8 lg:pt-9">
-          <Skeleton className="mb-5 h-10 w-48" />
-          <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-5">
-            {Array.from({ length: 5 }, (_, i) => (
-              <Skeleton key={i} className="h-18 rounded-2xl" />
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Skeleton className="h-80 rounded-3xl" />
-            <Skeleton className="h-80 rounded-3xl" />
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<ChartsSkeleton />}>
       <Charts searchParams={searchParams} />
     </Suspense>
   );

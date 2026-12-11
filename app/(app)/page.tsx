@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { MonthSkeleton, MonthView } from "@/components/month/month-view";
+import { MonthView } from "@/components/month/month-view";
+import { MonthSkeleton } from "@/components/skeletons";
 
 export default function CurrentMonthPage() {
   return (
