@@ -151,6 +151,29 @@ function ItemForm({
   const [dateOpen, setDateOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const nameRef = useRef<HTMLInputElement>(null);
+  const categoryRef = useRef<HTMLDivElement>(null);
+  // Set when Enter is pressed before a category is chosen; the grid stays flagged until one is.
+  const [categoryNudged, setCategoryNudged] = useState(false);
+  const missingCategory = categoryNudged && categoryId === null;
+
+  function nudgeCategory() {
+    setCategoryNudged(true);
+    nameRef.current?.blur(); // drops the on-screen keyboard so the grid is in view
+    const grid = categoryRef.current;
+    if (!grid) return;
+    grid.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    grid.animate(
+      [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-6px)" },
+        { transform: "translateX(5px)" },
+        { transform: "translateX(-3px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 360, easing: "ease-out" },
+    );
+  }
 
   const dirty =
     amount !== initial.amount || name !== initial.name || categoryId !== initial.categoryId || date !== initial.date;
@@ -385,6 +408,11 @@ function ItemForm({
                 if (e.key !== "Enter") return;
                 // Enter that confirms an IME composition (keyCode 229 covers Safari) must not save.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (name.trim() !== "" && categoryId === null) {
+                  e.preventDefault();
+                  nudgeCategory();
+                  return;
+                }
                 if (!canSave) return;
                 e.preventDefault();
                 save();
@@ -444,38 +472,56 @@ function ItemForm({
         )}
 
         {/* The month list's tinted category tiles; the chosen one is ringed in its own colour. */}
-        <div className="grid grid-cols-5 gap-x-0.5 gap-y-1" role="radiogroup" aria-label="Category">
-          {active.map((c) => {
-            const on = categoryId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setCategoryId(c.id)}
-                className={cn(
-                  "flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 py-1.5 text-[11px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <CategoryIcon
-                  category={c}
-                  className="size-10"
-                  // Chosen: the outline sits on the tile's own edge and the tint deepens, so it reads as one shape.
-                  style={
-                    on
-                      ? {
-                          boxShadow: `inset 0 0 0 1.5px ${c.color}`,
-                          backgroundColor: `color-mix(in oklab, ${c.color} 26%, transparent)`,
-                        }
-                      : undefined
-                  }
-                />
-                <span className="w-full truncate text-center">{c.name}</span>
-              </button>
-            );
-          })}
+        <div
+          ref={categoryRef}
+          className={cn(
+            "-mx-1 scroll-my-4 rounded-2xl px-1 pb-1 ring-1 ring-transparent transition-[box-shadow,background-color]",
+            missingCategory ? "bg-signal/5 pt-1.5 ring-signal/50" : "pt-0",
+          )}
+        >
+          {missingCategory && (
+            <p role="alert" className="mb-1.5 px-1 text-xs font-medium text-signal">
+              Pick a category
+            </p>
+          )}
+          <div
+            className="grid grid-cols-5 gap-x-0.5 gap-y-1"
+            role="radiogroup"
+            aria-label="Category"
+            aria-invalid={missingCategory || undefined}
+          >
+            {active.map((c) => {
+              const on = categoryId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setCategoryId(c.id)}
+                  className={cn(
+                    "flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 py-1.5 text-[11px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <CategoryIcon
+                    category={c}
+                    className="size-10"
+                    // Chosen: the outline sits on the tile's own edge and the tint deepens, so it reads as one shape.
+                    style={
+                      on
+                        ? {
+                            boxShadow: `inset 0 0 0 1.5px ${c.color}`,
+                            backgroundColor: `color-mix(in oklab, ${c.color} 26%, transparent)`,
+                          }
+                        : undefined
+                    }
+                  />
+                  <span className="w-full truncate text-center">{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex flex-col divide-y divide-border border-b border-border text-sm">
