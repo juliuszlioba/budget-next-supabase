@@ -317,10 +317,11 @@ function ItemForm({
                 setAmount(`${neg ? "-" : ""}${cleanAmount(raw.replace(/-/g, ""))}`);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  nameRef.current?.focus();
-                }
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                // Enter that confirms an IME composition (keyCode 229 covers Safari) isn't a "next".
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                nameRef.current?.focus();
               }}
               name="amount"
               inputMode="decimal"
@@ -370,10 +371,12 @@ function ItemForm({
               aria-label="Name"
               autoComplete="off"
               onKeyDown={(e) => {
-                if (e.key === "Enter" && canSave) {
-                  e.preventDefault();
-                  save();
-                }
+                if (e.key !== "Enter") return;
+                // Enter that confirms an IME composition (keyCode 229 covers Safari) must not save.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (!canSave) return;
+                e.preventDefault();
+                save();
               }}
               enterKeyHint="done"
               className="min-w-0 flex-1 bg-transparent text-[17px] font-medium outline-none placeholder:font-normal placeholder:text-muted-foreground"

@@ -122,7 +122,7 @@ export type ChainedMonth<T extends ChainMonth = ChainMonth> = T & { key: string;
  * A month whose previous calendar month doesn't exist starts from its opening balance, or 0.
  */
 export function chainMonths<T extends ChainMonth>(months: T[], essentialCategoryIds: Set<string>): ChainedMonth<T>[] {
-  const sorted = [...months].sort(compareYm);
+  const sorted = months.toSorted(compareYm);
   const out: ChainedMonth<T>[] = [];
   let prev: ChainedMonth<T> | null = null;
   for (const m of sorted) {

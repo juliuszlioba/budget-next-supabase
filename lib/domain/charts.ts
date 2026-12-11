@@ -22,8 +22,8 @@ export type YearPoint = {
  */
 export function yearSeries(months: ChainedMonth[]): YearPoint[] {
   let cumulative = 0;
-  return [...months]
-    .sort((a, b) => a.month - b.month)
+  return months
+    .toSorted((a, b) => a.month - b.month)
     .map((m) => {
       const byCategory: Record<string, number> = {};
       const spentByCategory: Record<string, number> = {};
