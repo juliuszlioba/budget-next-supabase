@@ -192,6 +192,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
       ) : (
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-12">
           {/* Full width on desktop: the year at a glance, above the savings card and the side column. */}
+          {/* Charts don't animate in: Recharts animates by re-rendering every frame, which janks slow phones. */}
           <Section className="min-w-0 lg:col-span-2" title="Income and spending" aside={<Key config={flowConfig} keys={["income", "savings", "spent"]} />}>
             <ChartContainer config={flowConfig} className="aspect-auto h-60 w-full lg:h-72">
               <BarChart data={flowData} barGap={2} margin={{ left: -12, right: 4 }}>
@@ -199,9 +200,9 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                 <XAxis dataKey="label" {...axis} interval={0} />
                 <YAxis {...axis} tickFormatter={formatCompact} width={44} />
                 <ChartTooltip cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip config={flowConfig} />} />
-                <Bar dataKey="income" fill="var(--color-income)" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="savings" fill="var(--color-savings)" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="spent" fill="var(--color-spent)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="income" isAnimationActive={false} fill="var(--color-income)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="savings" isAnimationActive={false} fill="var(--color-savings)" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="spent" isAnimationActive={false} fill="var(--color-spent)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ChartContainer>
           </Section>
@@ -233,7 +234,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                   </defs>
                   <XAxis dataKey="label" {...axis} interval="preserveStartEnd" />
                   <ChartTooltip content={<MoneyTooltip config={savingsConfig} />} />
-                  <Area dataKey="cumulative" type="monotone" stroke="var(--color-cumulative)" strokeWidth={2.5} fill="url(#savingsFill)" />
+                  <Area dataKey="cumulative" isAnimationActive={false} type="monotone" stroke="var(--color-cumulative)" strokeWidth={2.5} fill="url(#savingsFill)" />
                 </AreaChart>
               </ChartContainer>
 
@@ -273,6 +274,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                       radius={4}
                       stroke="var(--background)"
                       strokeWidth={2}
+                      isAnimationActive={false}
                     />
                   ))}
                 </BarChart>

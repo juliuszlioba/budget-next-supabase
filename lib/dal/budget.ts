@@ -36,15 +36,18 @@ export async function loadBills(db: Db): Promise<Bill[]> {
   }));
 }
 
-async function loadMonths(db: Db, creditBillIds: Set<string>): Promise<MonthData[]> {
+async function loadMonthRows(db: Db) {
   const { data, error } = await db
     .from("months")
     .select("*, income_entries(*), items(*)")
     .order("year")
     .order("month");
   if (error) throw error;
+  return data;
+}
 
-  return data.map((m) => {
+function toMonthData(rows: Awaited<ReturnType<typeof loadMonthRows>>, creditBillIds: Set<string>): MonthData[] {
+  return rows.map((m) => {
     const items: Item[] = m.items
       .map((it) => ({
         id: it.id,
@@ -93,9 +96,14 @@ export type Budget = {
 /** Everything for the logged-in user, with carry-over chained across all months. Memoised per request. */
 export const getBudget = cache(async (): Promise<Budget> => {
   const { supabase } = await requireUser();
-  const [categories, bills] = await Promise.all([loadCategories(supabase), loadBills(supabase)]);
+  // One round trip: the months don't depend on the other two until they're mapped.
+  const [categories, bills, monthRows] = await Promise.all([
+    loadCategories(supabase),
+    loadBills(supabase),
+    loadMonthRows(supabase),
+  ]);
   const creditBillIds = new Set(bills.filter((b) => b.isCreditCard).map((b) => b.id));
-  const monthData = await loadMonths(supabase, creditBillIds);
+  const monthData = toMonthData(monthRows, creditBillIds);
   const essentials = new Set(categories.filter((c) => c.isEssential).map((c) => c.id));
   const months = chainMonths(monthData, essentials);
   return { categories, bills, months, byKey: new Map(months.map((m) => [m.key, m])) };

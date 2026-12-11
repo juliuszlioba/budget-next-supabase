@@ -10,13 +10,20 @@ import { addMonths, daysInMonth, monthName, shortDate, ymKey, ymOfDate, isoDate,
 import { formatEUR, formatPlain, parseAmount } from "@/lib/domain/money";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
+import dynamic from "next/dynamic";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { useIsDesktop } from "@/lib/hooks";
 import { CategoryIcon } from "./category-badge";
 import { cn } from "@/lib/utils";
 import { Money } from "@/components/money";
+
+// The date picker (react-day-picker + date-fns) is only needed once the Date row is tapped,
+// so it stays out of the month page's first load. ItemSheet preloads it when the sheet opens.
+const loadCalendar = () => import("@/components/ui/calendar").then((m) => m.Calendar);
+const Calendar = dynamic(loadCalendar, {
+  loading: () => <div className="h-[19rem] w-[17rem]" aria-busy />,
+});
 
 export type ItemSheetTarget = { mode: "add" } | { mode: "edit"; item: Item; hasChildren: boolean };
 
@@ -40,6 +47,10 @@ export function ItemSheet(props: Props) {
   const { target, onClose } = props;
   const dirtyRef = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
+  const isOpen = target !== null;
+  useEffect(() => {
+    if (isOpen) void loadCalendar();
+  }, [isOpen]);
   // Closing by backdrop, swipe or Esc must not silently drop what was typed.
   const requestClose = () => {
     if (dirtyRef.current && !window.confirm("Discard this item? What you typed will be lost.")) return;
