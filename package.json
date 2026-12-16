@@ -1,6 +1,6 @@
 {
   "name": "budget-next-supabase",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,6 +11,7 @@
     "test": "vitest run",
     "import:xlsx": "tsx scripts/import-xlsx.mts",
     "seed:xlsx": "tsx scripts/seed-xlsx.mts",
+    "db:backup": "node scripts/backup-remote.mjs",
     "db:types": "supabase gen types typescript --local > lib/supabase/database.types.ts"
   },
   "dependencies": {

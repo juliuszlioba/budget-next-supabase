@@ -129,6 +129,22 @@ Leave the two variables unset to hide the button.
 | `pnpm lint` | ESLint |
 | `pnpm db:types` | Regenerate database types after a schema change |
 
+## Remote data backup
+
+With Docker and the local Supabase stack running, confirm the CLI is linked
+to the source project and run `npm run db:backup`. The script uses the local
+container's PostgreSQL client to read the remote database. It saves a new
+timestamped SQL file under `supabase/backups/` and prints the local restore command.
+
+The seed includes Auth users, identities and the five budget tables listed in
+`scripts/backup-remote.mjs`. Update that list when adding tables. It excludes
+sessions, schema definitions and Storage files. Keep an encrypted copy outside
+the repository because the SQL contains password hashes and financial records.
+
+To rebuild a local database, run `npx supabase db reset --sql-paths backups/<filename>.sql`
+with the actual filename. This **erases local data**, applies migrations and
+loads only the selected seed. Use a compatible Supabase Auth schema.
+
 ## Project structure
 
 ```

@@ -48,6 +48,7 @@ scripts/import/category-map.json
 supabase/seed-data.sql
 supabase/seed-data-meta.sql
 supabase/remote-seed.sql
+supabase/backups/
 
 .agents
 .claude
