@@ -64,7 +64,7 @@ describe("yearSeries", () => {
 
   it("each month's categories add up to its spent total", () => {
     for (const p of series) {
-      const total = Object.values(p.byCategory).reduce((a, b) => a + b, 0);
+      const total = Object.values(p.spentByCategory).reduce((a, b) => a + b, 0);
       expect(total).toBe(p.spentCents);
     }
     expect(series[1].byCategory).toEqual({ fun: 15000 });
@@ -73,6 +73,7 @@ describe("yearSeries", () => {
   it("accumulates savings and summarises the year", () => {
     expect(series.map((p) => p.cumulativeSavingsCents)).toEqual([100000, 150000]);
     const s = yearSummary(series);
+    expect(s.spentCents).toBe(182525);
     expect(s.incomeCents).toBe(600000);
     expect(s.savingsCents).toBe(150000);
     expect(s.savingsRate).toBeCloseTo(0.25);

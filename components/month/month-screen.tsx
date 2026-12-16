@@ -165,8 +165,8 @@ export function MonthScreen({
     [items, month, essentialIds, skipCarry],
   );
 
-  const byCategory = useMemo(
-    () => yearSeries([{ ...month, items, totals }])[0]?.byCategory ?? {},
+  const { spentByCategory, spentCents } = useMemo(
+    () => yearSeries([{ ...month, items, totals }])[0],
     [month, items, totals],
   );
 
@@ -329,9 +329,9 @@ export function MonthScreen({
           <div className="grid grid-cols-3 divide-x divide-border px-1 py-1">
             <Stat label="Income" value={<Money value={formatEURWhole(totals.incomeCents + totals.carryCents)} />} onClick={openIncome} />
             <Stat label="Savings" value={<Money value={formatEURWhole(totals.savingsCents)} />} onClick={openIncome} />
-            <Stat label="Spending" value={<Money value={formatEURWhole(totals.expenseCents)} />} />
+            <Stat label="Spending" value={<Money value={formatEURWhole(spentCents)} />} />
           </div>
-          <CategorySpend byCategory={byCategory} catById={catById} emptyText="Nothing spent yet this month." />
+          <CategorySpend byCategory={spentByCategory} catById={catById} emptyText="Nothing spent yet this month." />
         </aside>
       </div>
 

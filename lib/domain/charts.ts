@@ -10,7 +10,7 @@ export type YearPoint = {
   spentCents: number;
   essentialsCents: number;
   cumulativeSavingsCents: number;
-  /** categoryId (or CREDIT_UNTRACKED) → cents. Sums to spentCents. */
+  /** categoryId (or CREDIT_UNTRACKED) → cents. Includes money back. */
   byCategory: Record<string, number>;
   /** Like byCategory, but only money going out: money-back items are left out, not netted. */
   spentByCategory: Record<string, number>;
@@ -45,7 +45,7 @@ export function yearSeries(months: ChainedMonth[]): YearPoint[] {
         month: m.month,
         incomeCents: m.totals.incomeCents,
         savingsCents: m.totals.savingsCents,
-        spentCents: m.totals.expenseCents,
+        spentCents: Object.values(spentByCategory).reduce((sum, cents) => sum + cents, 0),
         essentialsCents: m.totals.essentialsCents,
         cumulativeSavingsCents: cumulative,
         byCategory,

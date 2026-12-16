@@ -137,12 +137,10 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
     };
   });
 
-  // Spending per month by category: only money going out, so money back never cancels a
+  // Monthly and annual spending by category: only money going out, so money back never cancels a
   // category out or pushes a bar below zero.
-  const yearByCategory: Record<string, number> = {};
   const yearSpentByCategory: Record<string, number> = {};
   for (const p of points) {
-    for (const [k, c] of Object.entries(p.byCategory)) yearByCategory[k] = (yearByCategory[k] ?? 0) + c;
     for (const [k, c] of Object.entries(p.spentByCategory)) yearSpentByCategory[k] = (yearSpentByCategory[k] ?? 0) + c;
   }
   const catKeys = Object.keys(yearSpentByCategory).sort((a, b) => yearSpentByCategory[b] - yearSpentByCategory[a]);
@@ -288,7 +286,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
               <Figure label="Spent" value={<Money value={formatEURWhole(summary.spentCents)} />} />
               <Figure label="Essentials" value={<Money value={formatEURWhole(summary.essentialsCents)} />} />
             </div>
-            <CategorySpend byCategory={yearByCategory} catById={catById} title={`Spending in ${year}`} />
+            <CategorySpend byCategory={yearSpentByCategory} catById={catById} title={`Spending in ${year}`} />
           </aside>
         </div>
       )}
