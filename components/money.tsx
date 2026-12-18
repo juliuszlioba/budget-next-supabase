@@ -1,5 +1,5 @@
 /**
- * A formatted amount with the euro sign set smaller and lighter, so the digits carry the figure.
+ * Keep the euro sign at the same contrast as the surrounding digits.
  * Pass a string from lib/domain/money (formatEUR, formatEURWhole…).
  */
 export function Money({ value }: { value: string }) {

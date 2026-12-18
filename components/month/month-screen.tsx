@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { withToast } from "@/lib/action-toast";
 import { ChevronDown, ChevronLeft, ChevronRight, Lock, LockOpen, Plus, TriangleAlert, Wallet } from "lucide-react";
@@ -11,7 +11,7 @@ import { yearSeries } from "@/lib/domain/charts";
 import { addMonths, compareYm, monthName, monthShort, shortDate, ymKey, type YM } from "@/lib/domain/dates";
 import { collectionDate } from "@/lib/domain/billing";
 import { isLockedMonth, isMonthReadOnly, UNLOCKED_MONTH_COOKIE } from "@/lib/domain/lock";
-import { formatEUR, formatEURWhole, formatPlain } from "@/lib/domain/money";
+import { formatEUR, formatEURWhole } from "@/lib/domain/money";
 import { reestimateCreditBill, setPaid } from "@/lib/actions/items";
 import { PaidCheck } from "./paid-check";
 import { CategoryGlyph, CategoryIcon } from "./category-badge";
@@ -170,21 +170,51 @@ export function MonthScreen({
     [month, items, totals],
   );
 
-  const top = items.filter((it) => !it.parentItemId);
-  const childrenOf = (id: string) =>
-    items.filter((it) => it.parentItemId === id).sort((a, b) => b.date.localeCompare(a.date));
-  const unpaid = top
-    .filter((it) => !it.paid)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
-  const paid = top
-    .filter((it) => it.paid)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const { top, paid, unpaid, purchases } = useMemo(() => {
+    const purchases = new Map<string, Item[]>();
+    const top = items.filter((it) => !it.parentItemId);
+    for (const item of items) {
+      if (!item.parentItemId) continue;
+      const group = purchases.get(item.parentItemId);
+      if (group) group.push(item);
+      else purchases.set(item.parentItemId, [item]);
+    }
+    for (const group of purchases.values()) group.sort((a, b) => b.date.localeCompare(a.date));
+    const unpaid = top.filter((it) => !it.paid)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+    const paid = top.filter((it) => it.paid)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+    return { top, paid, unpaid, purchases };
+  }, [items]);
 
-  const togglePaid = (it: Item, value: boolean) =>
+  const focusPayment = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = focusPayment.current;
+    if (!id) return;
+    focusPayment.current = null;
+    document.querySelector<HTMLElement>(`[data-payment="${CSS.escape(id)}"]`)?.focus();
+  }, [items]);
+
+  const togglePaid = (it: Item, value: boolean, undo = false) =>
     whenOpen(() =>
       startTransition(async () => {
+        const id = `payment-${it.id}`;
+        const focused = document.activeElement?.matches(`[data-payment="${CSS.escape(id)}"]:focus-visible`);
+        if (focused || undo) focusPayment.current = id;
         applyOptimistic({ type: "paid", id: it.id, paid: value });
-        await withToast(setPaid(it.id, value));
+        if (!(await withToast(setPaid(it.id, value)))) {
+          if (document.activeElement?.getAttribute("data-payment") === id) focusPayment.current = id;
+          return;
+        }
+        const refund = (totals.effective[it.id] ?? 0) < 0;
+        const status = refund ? (value ? "received" : "pending") : (value ? "paid" : "unpaid");
+        toast.success(`${it.name} marked ${status}`, {
+          id,
+          action: undo ? undefined : {
+            label: "Undo",
+            onClick: () => togglePaid(it, !value, true),
+          },
+        });
       }),
     );
   const reestimate = (it: Item) =>
@@ -199,7 +229,6 @@ export function MonthScreen({
 
   const prev = addMonths(month, -1);
   const next = addMonths(month, 1);
-  const paidCents = totals.expenseCents - totals.unpaidCents;
   // List headers show only money going out; money back is left out of them.
   const outgoingCents = (list: Item[]) =>
     list.reduce((acc, it) => acc + Math.max(totals.effective[it.id] ?? 0, 0), 0);
@@ -207,7 +236,7 @@ export function MonthScreen({
   const toReceive = unpaid.filter((it) => (totals.effective[it.id] ?? 0) < 0);
   const toPay = unpaid.filter((it) => (totals.effective[it.id] ?? 0) >= 0);
   const toReceiveCents = toReceive.reduce((acc, it) => acc - (totals.effective[it.id] ?? 0), 0);
-  // Money back that has arrived, shown together with income under "Available now".
+  const paidCents = outgoingCents(paid);
   const moneyBackCents = paid.reduce((acc, it) => acc - Math.min(totals.effective[it.id] ?? 0, 0), 0);
 
   const renderRow = (it: Item) =>
@@ -215,7 +244,7 @@ export function MonthScreen({
       <CreditBillRow
         key={it.id}
         item={it}
-        purchases={childrenOf(it.id)}
+        purchases={purchases.get(it.id) ?? []}
         info={totals.credit[it.id]}
         effectiveCents={totals.effective[it.id]}
         catById={catById}
@@ -235,16 +264,16 @@ export function MonthScreen({
     );
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pt-4 lg:max-w-5xl lg:px-8 lg:pt-8">
+    <div className="@container/month mx-auto w-full max-w-xl px-[min(4vw,1rem)] [overflow-wrap:anywhere] pt-4 lg:max-w-5xl lg:px-8 lg:pt-8">
       <header className="mb-4 flex items-center justify-between">
         <Link
           href={`/month/${ymKey(prev)}`}
           aria-label={monthName(prev.month)}
-          className="flex size-10 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
+          className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
         >
           <ChevronLeft className="size-5" />
         </Link>
-        <div className="text-center">
+        <div className="min-w-0 text-center">
           <div className="flex items-center justify-center gap-1">
             {locked && (
               <button
@@ -253,14 +282,14 @@ export function MonthScreen({
                 aria-label={readOnly ? "Month locked. Unlock to edit" : "Month unlocked. Lock again"}
                 title={readOnly ? "Locked. Tap to unlock" : "Unlocked. Tap to lock"}
                 className={cn(
-                  "flex size-8 items-center justify-center rounded-full transition-colors hover:bg-accent",
+                  "flex size-[44px] shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent",
                   readOnly ? "text-muted-foreground hover:text-foreground" : "text-signal",
                 )}
               >
                 {readOnly ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
               </button>
             )}
-            <h1>
+            <h1 className="min-w-0">
               <MonthPicker
                 month={{ year: month.year, month: month.month }}
                 current={current}
@@ -270,7 +299,7 @@ export function MonthScreen({
             </h1>
           </div>
           {!isCurrent && (
-            <Link href="/" className="text-xs font-medium text-signal">
+            <Link href="/" className="inline-flex min-h-11 items-center text-xs font-medium text-signal">
               Back to this month
             </Link>
           )}
@@ -278,13 +307,13 @@ export function MonthScreen({
         <Link
           href={`/month/${ymKey(next)}`}
           aria-label={monthName(next.month)}
-          className="flex size-10 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
+          className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
         >
           <ChevronRight className="size-5" />
         </Link>
       </header>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-12">
+      <div className="grid gap-4 @min-[42rem]/month:grid-cols-[minmax(0,1fr)_21.25rem] @min-[42rem]/month:items-start @min-[42rem]/month:gap-x-8">
         <div className="flex min-w-0 flex-col gap-4">
           <BalanceCard
             ended={compareYm(month, current) < 0}
@@ -298,7 +327,10 @@ export function MonthScreen({
             unpaidCents={outgoingCents(toPay)}
             paidCents={paidCents}
             carryCents={month.totals.carryCents}
-            incomeCents={totals.incomeCents + moneyBackCents}
+            incomeCents={totals.incomeCents}
+            savingsCents={totals.savingsCents}
+            receivedCents={moneyBackCents}
+            pendingCents={toReceiveCents}
             onAdd={() => openSheet({ mode: "add" })}
             onIncome={openIncome}
           />
@@ -319,15 +351,15 @@ export function MonthScreen({
             </ListCard>
           )}
           {paid.length > 0 && (
-            <ListCard title="Paid" totalCents={outgoingCents(paid)}>
+            <ListCard title="Paid" totalCents={paidCents}>
               {paid.map(renderRow)}
             </ListCard>
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-8">
-          <div className="grid grid-cols-3 divide-x divide-border px-1 py-1">
-            <Stat label="Income" value={<Money value={formatEURWhole(totals.incomeCents + totals.carryCents)} />} onClick={openIncome} />
+        <aside className="flex min-w-0 flex-col gap-4 @min-[42rem]/month:sticky @min-[42rem]/month:top-8">
+          <div className="grid @min-[17rem]/month:grid-cols-3 @min-[17rem]/month:divide-x divide-border px-1 py-1">
+            <Stat label="Income" value={<Money value={formatEURWhole(totals.incomeCents)} />} onClick={openIncome} />
             <Stat label="Savings" value={<Money value={formatEURWhole(totals.savingsCents)} />} onClick={openIncome} />
             <Stat label="Spending" value={<Money value={formatEURWhole(spentCents)} />} />
           </div>
@@ -369,63 +401,78 @@ function BalanceCard(props: {
   paidCents: number;
   carryCents: number;
   incomeCents: number;
+  savingsCents: number;
+  receivedCents: number;
+  pendingCents: number;
   onAdd: () => void;
   onIncome: () => void;
 }) {
   const { ended, upcoming, skipCarry, locked, availableCents, forecastCents, unpaidCount, unpaidCents, paidCents, carryCents, incomeCents } = props;
   // A past month's end figure counts its unpaid items as paid, the same figure that carries forward.
   const heroCents = ended ? forecastCents : availableCents;
-  const spentTotal = Math.max(paidCents + Math.max(unpaidCents, 0), 1);
-  const paidPct = Math.max(0, Math.min(100, (paidCents / spentTotal) * 100));
+  const spentTotal = paidCents + unpaidCents;
+  const paidPct = spentTotal ? (paidCents / spentTotal) * 100 : 0;
+  const percent = (value: number) =>
+    value > 0 && value < 1 ? "<1%" : value > 99 && value < 100 ? ">99%" : `${Math.round(value)}%`;
+  const balanceLabel = ended ? "Ended with" : upcoming ? "Will be available" : "Available now";
+  const calculation: [string, number][] = [
+    ["Income", incomeCents],
+    ["Carry-over", skipCarry ? 0 : carryCents],
+    ["Savings", -props.savingsCents],
+    ["Paid", -paidCents],
+    ["Money back received", props.receivedCents],
+  ];
+  if (ended) calculation.push(["To pay", -unpaidCents], ["To receive", props.pendingCents]);
   return (
-    <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-xl shadow-black/20 ring-1 ring-white/5 lg:p-6">
+    <section className="@container/balance rounded-3xl bg-hero p-[min(5vw,1.25rem)] text-hero-foreground shadow-xl shadow-black/20 ring-1 ring-white/5 lg:p-6">
       <div className="flex items-center justify-between text-sm opacity-80">
-        <span>{ended ? "Ended with" : upcoming ? "Will be available" : "Available now"}</span>
+        <span>{balanceLabel}</span>
         <Wallet className="size-4.5 opacity-80" />
       </div>
-      <p className={cn("tabular mt-1 text-[2.6rem] leading-none font-semibold tracking-tight", heroCents < 0 && "text-signal")}>
+      <p className={cn("tabular mt-1 text-[clamp(1.125rem,19cqi,2.6rem)] leading-none font-semibold tracking-tight", heroCents < 0 && "text-signal")}>
         <Money value={formatEUR(heroCents)} />
       </p>
-      <p className="mt-2 text-xs opacity-60">
-        <Money value={formatEUR(incomeCents)} /> income
-        {carryCents ? (
-          upcoming ? (
-            <>
-              ,{" "}
-              <button
-                type="button"
-                onClick={props.onToggleCarry}
-                aria-pressed={!skipCarry}
-                title={skipCarry ? "Add the carry-over back" : "Leave the carry-over out"}
-                className={cn(
-                  "underline decoration-dotted decoration-from-font underline-offset-2 transition-opacity hover:opacity-100",
-                  skipCarry && "line-through decoration-solid",
-                )}
-              >
-                <Money value={formatEUR(carryCents)} /> carried over
-              </button>
-            </>
-          ) : (
-            <>
-              , <Money value={formatEUR(carryCents)} /> carried over
-            </>
-          )
-        ) : null}
-      </p>
+      <details className="group mt-2 text-sm">
+        <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 font-medium">
+          Balance breakdown
+          <ChevronDown className="size-4 group-open:rotate-180" />
+        </summary>
+        {upcoming && carryCents !== 0 && (
+          <button
+            type="button"
+            onClick={props.onToggleCarry}
+            className="flex min-h-11 items-center gap-1 underline underline-offset-4"
+          >
+            {skipCarry ? "Include" : "Exclude"} <Money value={formatEUR(carryCents)} /> carry-over
+          </button>
+        )}
+        <dl className="tabular space-y-1.5 py-2">
+          {calculation.map(([label, amount]) => amount !== 0 && (
+            <div key={label} className="flex flex-wrap justify-between gap-2">
+              <dt className="opacity-80">{label}</dt>
+              <dd><Money value={formatEUR(amount)} /></dd>
+            </div>
+          ))}
+          <div className="flex flex-wrap justify-between gap-2 border-t border-white/15 pt-2 font-semibold">
+            <dt>{balanceLabel}</dt>
+            <dd><Money value={formatEUR(heroCents)} /></dd>
+          </div>
+        </dl>
+      </details>
 
-      <div className="mt-5 grid grid-cols-2">
-        <div className="pr-4">
+      <div className="mt-3 grid gap-y-3 @min-[14rem]/balance:grid-cols-2">
+        <div className="@min-[14rem]/balance:pr-4">
           <p className="flex items-center gap-1.5 text-xs opacity-70">
             <i className="size-1.5 rounded-full bg-hero-foreground" /> {ended ? "Paid" : "End forecast"}
           </p>
           {ended ? (
             <p className="tabular mt-1 text-xl font-medium"><Money value={formatEUR(paidCents)} /></p>
           ) : (
-            <p className={cn("tabular mt-1 text-xl font-medium", forecastCents < 0 && "text-signal")}><Money value={formatEUR(forecastCents)} /></p>
+            <p className={cn("tabular mt-1 text-xl font-semibold", forecastCents < 0 && "text-signal")}><Money value={formatEUR(forecastCents)} /></p>
           )}
         </div>
         {!(locked && unpaidCount === 0) && (
-          <div className="border-l border-white/10 pl-4">
+          <div className="@min-[14rem]/balance:border-l border-white/10 @min-[14rem]/balance:pl-4">
             <p className="flex items-center gap-1.5 text-xs opacity-70">
               <i className="size-1.5 rounded-full bg-signal" /> {unpaidCount === 0 ? "All paid" : `${unpaidCount} to pay`}
             </p>
@@ -434,23 +481,38 @@ function BalanceCard(props: {
         )}
       </div>
 
-      <div className="mt-4 flex h-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
-        <span className="h-full bg-bar" style={{ width: `${paidPct}%` }} />
-        <span className="h-full flex-1 bg-signal" />
-      </div>
+      {props.pendingCents > 0 && (
+        <p className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
+          <span>To receive · included in {ended ? "closing balance" : "forecast"}</span>
+          <span className="tabular">+<Money value={formatEUR(props.pendingCents)} /></span>
+        </p>
+      )}
 
-      <div className="mt-5 grid grid-cols-2 gap-2.5">
+      {spentTotal > 0 && (
+        <div className="mt-4">
+          <p className="mb-1.5 flex flex-wrap justify-between text-xs opacity-80">
+            <span>{percent(paidPct)} paid</span>
+            <span>{percent(100 - paidPct)} outstanding</span>
+          </p>
+          <div className="flex h-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
+            <span className="h-full bg-bar" style={{ width: `${paidPct}%` }} />
+            <span className="h-full flex-1 bg-signal" />
+          </div>
+        </div>
+      )}
+
+      <div className="mt-5 grid @min-[14rem]/balance:grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={props.onAdd}
-          className="flex h-11 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-primary-foreground transition-transform active:scale-[0.98]"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-primary-foreground transition-transform active:scale-[0.98]"
         >
           <Plus className="size-4" /> Add item
         </button>
         <button
           type="button"
           onClick={props.onIncome}
-          className="flex h-11 items-center justify-center gap-2 rounded-full bg-white/8 text-sm font-medium ring-1 ring-white/10 transition-colors hover:bg-white/12"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-white/8 text-sm font-medium ring-1 ring-white/10 transition-colors hover:bg-white/12"
         >
           Income &amp; savings
         </button>
@@ -466,7 +528,7 @@ function Stat({ label, value, onClick }: { label: string; value: React.ReactNode
     <Comp
       type={onClick ? "button" : undefined}
       onClick={onClick}
-      className="group px-4 text-left first:pl-0 last:pr-0"
+      className="group px-2 text-left first:pl-0 last:pr-0"
     >
       <span className="eyebrow block">{label}</span>
       <span className="tabular mt-0.5 block text-xl font-semibold tracking-tight transition-colors group-enabled:group-hover:text-primary">
@@ -479,7 +541,7 @@ function Stat({ label, value, onClick }: { label: string; value: React.ReactNode
 function ListCard({ title, totalCents, children }: { title: string; totalCents: number; children: React.ReactNode }) {
   return (
     <section>
-      <div className="mb-2 flex items-baseline justify-between px-1">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between px-1">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <span className="tabular text-sm text-muted-foreground"><Money value={formatEUR(totalCents)} /></span>
       </div>
@@ -489,12 +551,16 @@ function ListCard({ title, totalCents, children }: { title: string; totalCents: 
 }
 
 
-/** An item amount without a sign: money going out in the row's colour, money coming back in green. */
+function RefundSign() {
+  return <><span aria-hidden="true">+</span><span className="sr-only">Money back </span></>;
+}
+
+/** Refunds are stored as negative expenses but shown as money coming in. */
 function Amount({ cents, className }: { cents: number; className?: string }) {
   return (
     <span className={cn("tabular font-semibold", className, cents < 0 && "text-positive")}>
+      {cents < 0 && <RefundSign />}
       <Money value={formatEUR(Math.abs(cents))} />
-      {cents < 0 && <span className="sr-only"> back</span>}
     </span>
   );
 }
@@ -514,19 +580,18 @@ function ItemRow({
 }) {
   return (
     <li className="flex items-center gap-3 rounded-2xl px-3 transition-colors hover:bg-inset">
-      <PaidCheck paid={item.paid} name={item.name} onChange={onToggle} />
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
+      <PaidCheck id={`payment-${item.id}`} paid={item.paid} name={item.name} refund={item.amountCents < 0} onChange={onToggle} />
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 @max-[16rem]/month:flex-col @max-[16rem]/month:items-start @max-[16rem]/month:gap-1 py-2.5 text-left">
         <CategoryIcon category={category} />
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 @max-[16rem]/month:max-w-full">
           <span className="block truncate text-[15px] leading-tight font-medium">{item.name}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {category?.name ?? "No category"}
-            {regular && ", every month"}
           </span>
         </span>
         <span className="shrink-0 text-right">
           <Amount cents={item.amountCents} className={cn(!item.paid && "text-signal")} />
-          {!regular && <span className="block text-[11px] text-muted-foreground">{shortDate(item.date)}</span>}
+          <span className="block text-xs text-muted-foreground">{regular ? "Monthly" : shortDate(item.date)}</span>
         </span>
       </button>
     </li>
@@ -558,14 +623,14 @@ function CreditBillRow({
   return (
     <li className={cn("rounded-2xl transition-colors", open ? "bg-inset" : "hover:bg-inset")}>
       <div className="flex items-center gap-3 px-3">
-        <PaidCheck paid={item.paid} name={item.name} onChange={(v) => onToggle(item, v)} />
+        <PaidCheck id={`payment-${item.id}`} paid={item.paid} name={item.name} refund={effectiveCents < 0} onChange={(v) => onToggle(item, v)} />
         <button
           type="button"
           onClick={() => onOpen({ mode: "edit", item, hasChildren: purchases.length > 0 })}
-          className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
+          className="flex min-w-0 flex-1 items-center gap-3 @max-[16rem]/month:flex-col @max-[16rem]/month:items-start @max-[16rem]/month:gap-1 py-2.5 text-left"
         >
           <CategoryIcon category={catById.get(item.categoryId)} />
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 @max-[16rem]/month:max-w-full">
             <span className="flex items-center gap-1.5 truncate text-[15px] leading-tight font-medium">
               {item.name}
               {item.isEstimate && (
@@ -585,7 +650,7 @@ function CreditBillRow({
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-label={open ? "Hide card purchases" : "Show card purchases"}
-          className="-mr-1 flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+          className="-mr-1 flex size-[44px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
         >
           <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
@@ -604,7 +669,8 @@ function CreditBillRow({
                   {p.name} <span className="text-xs text-muted-foreground">· {shortDate(p.date)}</span>
                 </span>
                 <span className={cn("tabular font-medium", p.amountCents < 0 && "text-positive")}>
-                  {formatPlain(Math.abs(p.amountCents))}
+                  {p.amountCents < 0 && <RefundSign />}
+                  {formatEUR(Math.abs(p.amountCents))}
                 </span>
               </button>
             </li>
@@ -612,7 +678,7 @@ function CreditBillRow({
           <li className="flex items-center gap-2 py-1.5 text-sm text-muted-foreground">
             {info.overTracked ? <TriangleAlert className="size-4 text-signal" /> : <span aria-hidden className="w-4" />}
             <span className="flex-1">{info.overTracked ? "Purchases exceed the statement" : "Untracked"}</span>
-            <span className="tabular">{formatPlain(info.untrackedCents)}</span>
+            <span className="tabular">{formatEUR(info.untrackedCents)}</span>
           </li>
           {info.overTracked && (
             <li className="flex items-center gap-2 pb-1.5 text-xs text-muted-foreground">

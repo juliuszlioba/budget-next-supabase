@@ -42,7 +42,7 @@ export function MonthPicker({
         render={
           <button
             type="button"
-            className="flex items-center gap-1 rounded-full px-2 py-0.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 py-0.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
         aria-label={`${monthName(month.month)} ${month.year}, choose a month`}
@@ -54,14 +54,14 @@ export function MonthPicker({
           className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")}
         />
       </PopoverTrigger>
-      <PopoverContent align="center" className="w-76 gap-2 rounded-2xl p-3">
+      <PopoverContent align="center" className="@container/picker w-76 max-w-[95vw] max-h-[85dvh] gap-2 overflow-y-auto rounded-2xl p-3">
         <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={() => setYear((y) => y - 1)}
             disabled={year <= minYear}
             aria-label="Previous year"
-            className="flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
           >
             <ChevronLeft className="size-4.5" />
           </button>
@@ -71,12 +71,12 @@ export function MonthPicker({
             onClick={() => setYear((y) => y + 1)}
             disabled={year >= maxYear}
             aria-label="Next year"
-            className="flex size-8 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30"
           >
             <ChevronRight className="size-4.5" />
           </button>
         </div>
-        <ul className="grid grid-cols-4 gap-1">
+        <ul className="grid grid-cols-2 gap-1 @min-[10rem]/picker:grid-cols-3 @min-[13rem]/picker:grid-cols-4">
           {Array.from({ length: 12 }, (_, i) => {
             const ym = { year, month: i + 1 };
             const key = ymKey(ym);

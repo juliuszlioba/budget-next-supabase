@@ -88,7 +88,7 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
       </SheetHeader>
       <div className="flex flex-col gap-4 px-4 pb-4">
         <div className="flex flex-col gap-3">
-          <Label>Income</Label>
+          <Label>Income (€)</Label>
           {lines.map((l) => (
             <div key={l.key} className="rounded-xl bg-inset p-3">
               <div className="flex gap-2">
@@ -102,7 +102,7 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
                   value={l.amount}
                   onChange={(e) => update(l.key, { amount: e.target.value })}
                   inputMode="decimal"
-                  aria-label="Income amount"
+                  aria-label="Income amount (€)"
                   aria-invalid={parseAmount(l.amount) === null}
                   className="tabular h-10 w-28 bg-card text-right"
                 />
@@ -131,7 +131,7 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
           </Button>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="savings">Savings this month</Label>
+          <Label htmlFor="savings">Savings this month (€)</Label>
           <Input autoComplete="off"
             id="savings"
             value={savings}

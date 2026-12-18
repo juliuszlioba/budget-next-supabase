@@ -36,10 +36,10 @@ export function formatEUR(cents: number): string {
   return eur.format(cents / 100);
 }
 
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR", notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
-/** 1.2K style numbers for chart axes. */
-export function formatCompact(value: number): string {
+/** Compact chart labels such as €1.2K. Input is in euros. */
+export function formatCompactEUR(value: number): string {
   return compact.format(value);
 }
 
@@ -48,7 +48,7 @@ export function formatEURWhole(cents: number): string {
   return eurWhole.format(cents / 100);
 }
 
-/** 1,793.20 without the currency sign (for list rows). */
+/** 1,793.20 without the currency sign (for editable fields). */
 export function formatPlain(cents: number): string {
   return (cents / 100).toLocaleString("en-US", {
     minimumFractionDigits: 2,

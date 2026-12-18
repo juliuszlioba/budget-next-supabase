@@ -171,11 +171,6 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
-/* The € next to an amount: same size as the digits, faded in the figure's own colour. */
-.currency {
-  opacity: 0.55;
-}
-
 /* Small muted label for a field or group (sentence case). */
 .eyebrow {
   font-size: 12.5px;

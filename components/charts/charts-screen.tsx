@@ -5,7 +5,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "rec
 import type { Category } from "@/lib/dal/types";
 import { CREDIT_UNTRACKED, type YearPoint, type YearSummary } from "@/lib/domain/charts";
 import { monthName, monthShort } from "@/lib/domain/dates";
-import { formatCompact, formatEUR, formatEURWhole } from "@/lib/domain/money";
+import { formatCompactEUR, formatEUR, formatEURWhole } from "@/lib/domain/money";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { CategorySpend, UNTRACKED_COLOR } from "@/components/category-spend";
 import { PageHeader } from "@/components/page-header";
@@ -196,7 +196,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
               <BarChart data={flowData} barGap={2} margin={{ left: -12, right: 4 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="label" {...axis} interval={0} />
-                <YAxis {...axis} tickFormatter={formatCompact} width={44} />
+                <YAxis {...axis} tickFormatter={formatCompactEUR} width={52} />
                 <ChartTooltip cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip config={flowConfig} />} />
                 <Bar dataKey="income" isAnimationActive={false} fill="var(--color-income)" radius={[3, 3, 0, 0]} />
                 <Bar dataKey="savings" isAnimationActive={false} fill="var(--color-savings)" radius={[3, 3, 0, 0]} />
@@ -259,7 +259,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                 <BarChart data={catData} margin={{ left: -12, right: 4 }} barCategoryGap="28%" maxBarSize={24}>
                   <CartesianGrid vertical={false} />
                   <XAxis dataKey="label" {...axis} interval={0} />
-                  <YAxis {...axis} tickFormatter={formatCompact} width={44} />
+                  <YAxis {...axis} tickFormatter={formatCompactEUR} width={52} />
                   <ChartTooltip cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip config={catConfig} showTotal />} />
                   {catKeys.map((k) => (
                     // Each category is its own rounded block, split from the next by a page-coloured seam,

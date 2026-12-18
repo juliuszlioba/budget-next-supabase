@@ -441,7 +441,7 @@ function ItemForm({
                         {categories.find((c) => c.id === n.categoryId)?.name}
                       </span>
                     </span>
-                    <span className={cn("tabular font-medium", n.amountCents < 0 && "text-positive")}>{formatPlain(Math.abs(n.amountCents))}</span>
+                    <span className={cn("tabular font-medium", n.amountCents < 0 && "text-positive")}>{formatEUR(Math.abs(n.amountCents))}</span>
                   </button>
                 </li>
               ))}
@@ -460,11 +460,11 @@ function ItemForm({
                   key={n.name}
                   type="button"
                   onClick={() => pickSuggestion(n)}
-                  aria-label={`${n.name}, ${formatPlain(n.amountCents)}`}
+                  aria-label={`${n.name}, ${formatEUR(n.amountCents)}`}
                   className="inline-flex shrink-0 items-baseline gap-1.5 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-secondary"
                 >
                   {n.name}
-                  <span className={cn("tabular font-semibold", n.amountCents < 0 ? "text-positive" : "text-primary")}>{formatPlain(Math.abs(n.amountCents))}</span>
+                  <span className={cn("tabular font-semibold", n.amountCents < 0 ? "text-positive" : "text-primary")}>{formatEUR(Math.abs(n.amountCents))}</span>
                 </button>
               ))}
             </ChipScroller>

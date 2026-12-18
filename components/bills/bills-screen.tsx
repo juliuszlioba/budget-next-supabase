@@ -47,7 +47,7 @@ export function BillsScreen({ bills, categories }: { bills: Bill[]; categories: 
             {b.isCreditCard && ", used as the card bill estimate"}
           </span>
         </span>
-        <span className="tabular font-semibold">{formatPlain(b.defaultAmountCents)}</span>
+        <span className="tabular shrink-0 font-semibold"><Money value={formatEUR(b.defaultAmountCents)} /></span>
       </button>
       {b.active && (
         <span className="flex flex-col">
@@ -149,7 +149,9 @@ function BillForm({ bill, categories, onDone }: { bill: Bill | null; categories:
           <Input autoComplete="off" id="bill-name" value={name} onChange={(e) => setName(e.target.value)} className="h-11 text-base" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="bill-amount">{bill?.isCreditCard ? "Usual amount (used as the estimate)" : "Usual amount"}</Label>
+          <Label htmlFor="bill-amount">
+            {bill?.isCreditCard ? "Usual amount (€), used as the estimate" : "Usual amount (€)"}
+          </Label>
           <Input autoComplete="off"
             id="bill-amount"
             value={amount}

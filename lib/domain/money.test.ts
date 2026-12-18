@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCompact, formatEUR, parseAmount, toCents } from "./money";
+import { formatCompactEUR, formatEUR, parseAmount, toCents } from "./money";
 
 describe("parseAmount", () => {
   it("accepts comma and dot decimals", () => {
@@ -22,10 +22,10 @@ describe("parseAmount", () => {
   });
 });
 
-describe("formatCompact", () => {
+describe("formatCompactEUR", () => {
   it("compacts axis numbers", () => {
-    expect(formatCompact(1200)).toBe("1.2K");
-    expect(formatCompact(450)).toBe("450");
+    expect(formatCompactEUR(1200)).toBe("€1.2K");
+    expect(formatCompactEUR(450)).toBe("€450");
   });
 });
 
