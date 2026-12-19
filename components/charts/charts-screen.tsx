@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useRouter } from "next/navigation";
+import { ChevronDown } from "lucide-react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis, type XAxisTickContentProps } from "recharts";
 import type { Category } from "@/lib/dal/types";
 import { CREDIT_UNTRACKED, type YearPoint, type YearSummary } from "@/lib/domain/charts";
 import { monthName, monthShort } from "@/lib/domain/dates";
@@ -9,7 +10,6 @@ import { formatCompactEUR, formatEUR, formatEURWhole } from "@/lib/domain/money"
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { CategorySpend, UNTRACKED_COLOR } from "@/components/category-spend";
 import { PageHeader } from "@/components/page-header";
-import { cn } from "@/lib/utils";
 import { Money } from "@/components/money";
 
 type Props = {
@@ -31,19 +31,26 @@ function MoneyTooltip({
   label,
   config,
   showTotal,
+  missing,
 }: {
   active?: boolean;
   payload?: TooltipRow[];
   label?: string | number;
   config: ChartConfig;
   showTotal?: boolean;
+  missing?: Set<string>;
 }) {
-  if (!active || !payload?.length) return null;
-  const rows = payload.filter((p) => typeof p.value === "number" && p.value !== 0);
+  if (!active) return null;
+  if (missing?.has(String(label))) {
+    return <div className="rounded-2xl bg-popover px-4 py-3 text-sm shadow-xl">{label} · No entries</div>;
+  }
+  if (!payload?.length) return null;
+  const rows = payload.filter((p) => typeof p.value === "number" && (!showTotal || p.value !== 0));
   const total = rows.reduce((a, p) => a + (p.value as number), 0);
   return (
     <div className="min-w-44 rounded-2xl bg-popover px-3.5 py-2.5 text-xs shadow-xl shadow-black/30 ring-1 ring-border">
       <p className="mb-1 font-medium">{label}</p>
+      {showTotal && !rows.length && <span>Spent {formatEUR(0)}</span>}
       {rows.map((p) => {
         const key = String(p.dataKey);
         return (
@@ -91,7 +98,7 @@ function Section({
 }) {
   return (
     <section className={className}>
-      <div className="mb-3 flex items-baseline justify-between gap-4 px-1">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 px-1">
         <h2 className="shrink-0 text-lg font-semibold tracking-tight">{title}</h2>
         {aside}
       </div>
@@ -111,6 +118,7 @@ function Figure({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function ChartsScreen({ year, years, points, summary, categories }: Props) {
+  const router = useRouter();
   const allMonths = Array.from({ length: 12 }, (_, i) => i + 1);
   const byMonth = new Map(points.map((p) => [p.month, p]));
   const catById = new Map(categories.map((c) => [c.id, c]));
@@ -118,7 +126,10 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
   // Savings: the hero
   const savingsConfig = { cumulative: { label: "Saved so far", color: "var(--primary)" } } satisfies ChartConfig;
   const savingsData = points.map((p) => ({ label: monthShort(p.month), cumulative: euros(p.cumulativeSavingsCents) }));
-  const best = points.reduce<YearPoint | null>((b, p) => (!b || p.savingsCents > b.savingsCents ? p : b), null);
+  const best = points.reduce<YearPoint | null>(
+    (b, p) => (p.savingsCents > 0 && (!b || p.savingsCents > b.savingsCents) ? p : b),
+    null,
+  );
   const avgSaved = points.length ? summary.savingsCents / points.length : 0;
 
   // Income vs savings vs spent per month
@@ -127,6 +138,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
     savings: { label: "Saved", color: "var(--chart-2)" },
     spent: { label: "Spent", color: "var(--chart-3)" },
   } satisfies ChartConfig;
+  const missing = new Set(allMonths.filter((m) => !byMonth.has(m)).map((m) => monthShort(m)));
   const flowData = allMonths.map((m) => {
     const p = byMonth.get(m);
     return {
@@ -161,30 +173,45 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
     };
   });
 
+  // A short hatched marker distinguishes missing months from a recorded zero.
+  function monthTick({ x, y, payload }: XAxisTickContentProps) {
+    return (
+      <g transform={`translate(${x},${y})`}>
+        {missing.has(String(payload.value)) && (
+          <path d="M-8 -10l6 -6 M-8 -16l6 -6 M-8 -22l6 -6 M-2 -10l10 -10 M-2 -16l10 -10 M4 -10l4 -4" stroke="var(--muted-foreground)" opacity={0.65} />
+        )}
+        <text y={12} textAnchor="middle" fill="var(--muted-foreground)" fontSize={11}>{payload.value}</text>
+      </g>
+    );
+  }
+
   const axis = { tickLine: false, axisLine: false, fontSize: 11 } as const;
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 pt-4 lg:max-w-5xl lg:px-8 lg:pt-8">
-      <PageHeader title="Charts" subtitle={points.length ? `${points.length} months of ${year}` : `No data for ${year} yet`}>
-        <nav className="flex gap-1 rounded-full bg-card p-1 ring-1 ring-border" aria-label="Year">
-          {years.map((y) => (
-            <Link
-              key={y}
-              href={`/charts?year=${y}`}
-              aria-current={y === year ? "page" : undefined}
-              className={cn(
-                "rounded-full px-3 py-1 text-sm font-medium",
-                y === year ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {y}
-            </Link>
-          ))}
-        </nav>
+      <PageHeader
+        title="Charts"
+        subtitle={
+          points.length
+            ? `${points.length} ${points.length === 1 ? "month" : "months"} of ${year}`
+            : `No data for ${year} yet`
+        }
+      >
+        <div className="relative shrink-0 text-primary">
+          <select
+            aria-label="Year"
+            value={year}
+            onChange={(event) => router.push(`/charts?year=${event.target.value}`)}
+            className="h-11 cursor-pointer appearance-none rounded-full bg-card pr-10 pl-4 text-base font-medium focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+          <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 forced-colors:hidden" />
+        </div>
       </PageHeader>
 
       {points.length === 0 ? (
-        <p className="rounded-3xl bg-card px-5 py-12 text-center text-sm text-muted-foreground ring-1 ring-border">
+        <p className="rounded-3xl bg-card px-5 py-12 text-center text-sm text-muted-foreground">
           Add items to a month in {year} and the charts fill in here.
         </p>
       ) : (
@@ -195,19 +222,22 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
             <ChartContainer config={flowConfig} className="aspect-auto h-60 w-full lg:h-72">
               <BarChart data={flowData} barGap={2} margin={{ left: -12, right: 4 }}>
                 <CartesianGrid vertical={false} />
-                <XAxis dataKey="label" {...axis} interval={0} />
+                <XAxis dataKey="label" {...axis} interval={0} tick={monthTick} />
                 <YAxis {...axis} tickFormatter={formatCompactEUR} width={52} />
-                <ChartTooltip cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip config={flowConfig} />} />
+                <ChartTooltip filterNull={false} cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip missing={missing} config={flowConfig} />} />
                 <Bar dataKey="income" isAnimationActive={false} fill="var(--color-income)" radius={[3, 3, 0, 0]} />
                 <Bar dataKey="savings" isAnimationActive={false} fill="var(--color-savings)" radius={[3, 3, 0, 0]} />
                 <Bar dataKey="spent" isAnimationActive={false} fill="var(--color-spent)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ChartContainer>
+            {missing.size > 0 && (
+              <p className="text-xs text-muted-foreground">No entries · {Array.from(missing).join(", ")}</p>
+            )}
           </Section>
 
           <div className="flex min-w-0 flex-col gap-8">
             {/* Hero: savings, styled like the month's balance card */}
-            <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-xl shadow-black/20 ring-1 ring-white/5 lg:p-6">
+            <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-xl shadow-black/20 lg:p-6">
               <p className="text-sm opacity-80">Saved in {year}</p>
               <p className="tabular mt-1 text-[2.6rem] leading-none font-semibold tracking-tight">
                 <Money value={formatEUR(summary.savingsCents)} />
@@ -251,19 +281,15 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                 </div>
               </div>
             </section>
-            <Section
-              title="Spending by month"
-              aside={<span className="text-right text-xs text-muted-foreground">Money back not included. Card purchases count when their bill is paid.</span>}
-            >
+            <Section title="Spending by month">
+              <p className="mb-4 text-sm text-muted-foreground">Includes unpaid bills. Card purchases count in the statement month. Refunds are excluded.</p>
               <ChartContainer config={catConfig} className="aspect-auto h-[26rem] w-full lg:h-[30rem]">
                 <BarChart data={catData} margin={{ left: -12, right: 4 }} barCategoryGap="28%" maxBarSize={24}>
                   <CartesianGrid vertical={false} />
-                  <XAxis dataKey="label" {...axis} interval={0} />
+                  <XAxis dataKey="label" {...axis} interval={0} tick={monthTick} />
                   <YAxis {...axis} tickFormatter={formatCompactEUR} width={52} />
-                  <ChartTooltip cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip config={catConfig} showTotal />} />
+                  <ChartTooltip filterNull={false} cursor={{ fillOpacity: 0.3 }} content={<MoneyTooltip missing={missing} config={catConfig} showTotal />} />
                   {catKeys.map((k) => (
-                    // Each category is its own rounded block, split from the next by a page-coloured seam,
-                    // like the segments of the "Spending in" strip.
                     <Bar
                       key={k}
                       dataKey={k}
@@ -277,6 +303,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
                   ))}
                 </BarChart>
               </ChartContainer>
+              {missing.size > 0 && <p className="text-xs text-muted-foreground">No entries · {Array.from(missing).join(", ")}</p>}
             </Section>
           </div>
 
@@ -286,6 +313,7 @@ export function ChartsScreen({ year, years, points, summary, categories }: Props
               <Figure label="Spent" value={<Money value={formatEURWhole(summary.spentCents)} />} />
               <Figure label="Essentials" value={<Money value={formatEURWhole(summary.essentialsCents)} />} />
             </div>
+            <p className="text-xs text-muted-foreground">Essentials use your current category settings.</p>
             <CategorySpend byCategory={yearSpentByCategory} catById={catById} title={`Spending in ${year}`} />
           </aside>
         </div>

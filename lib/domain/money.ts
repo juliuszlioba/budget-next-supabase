@@ -2,6 +2,53 @@
 
 const AMOUNT_RE = /^-?\d{0,9}([.,]\d{0,2})?$/;
 
+/**
+ * Keeps the amount field to what parseAmount accepts: digits, one comma or point with up to
+ * two decimals, and a leading minus for money back. Strips thousands separators on paste
+ * (e.g. "€1,234.50" -> "1234.50", "1.234,50" -> "1234,50", "€ 1 234,50" -> "1234,50").
+ */
+export function cleanAmount(raw: string): string {
+  const negative = raw.trimStart().startsWith("-");
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  const tokens = cleaned.split(/([.,])/);
+  const sign = negative ? "-" : "";
+
+  if (tokens.length === 1) {
+    return `${sign}${tokens[0].slice(0, 6)}`;
+  }
+
+  // Multiple separators: check if earlier separators are thousands groupings (e.g. 1,234.50 or 1.234.567)
+  if (tokens.length > 3) {
+    const groups: string[] = [];
+    const seps: string[] = [];
+    for (let i = 0; i < tokens.length; i++) {
+      if (i % 2 === 0) groups.push(tokens[i]);
+      else seps.push(tokens[i]);
+    }
+    const lastSep = seps[seps.length - 1];
+    const lastGroup = groups[groups.length - 1];
+    const earlierSeps = seps.slice(0, -1);
+    const middleGroups = groups.slice(1, -1);
+    const middleAreThousands = middleGroups.every((g) => g.length === 3);
+
+    if (middleAreThousands && earlierSeps.every((s) => s === earlierSeps[0])) {
+      if (lastGroup.length === 3 && lastSep === earlierSeps[0]) {
+        // Pure thousands format like "1,234,567" -> strip all separators
+        return `${sign}${groups.join("").slice(0, 6)}`;
+      }
+      if (lastGroup.length <= 2) {
+        // Thousands + decimals like "1,234.50" or "1.234,50"
+        const whole = groups.slice(0, -1).join("").slice(0, 6);
+        return `${sign}${whole}${lastSep}${lastGroup}`;
+      }
+    }
+  }
+
+  const [whole, sep = "", ...rest] = tokens;
+  const frac = rest.join("").replace(/[.,]/g, "").slice(0, 2);
+  return `${sign}${whole.slice(0, 6)}${sep}${frac}`;
+}
+
 /** Parses user input like "14,46", "14.46", "-20", ",5" into cents. Returns null for junk. */
 export function parseAmount(input: string): number | null {
   const s = input.replace(/\s|€/g, "");

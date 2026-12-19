@@ -7,17 +7,17 @@ import { formatEUR } from "@/lib/domain/money";
 import { Money } from "@/components/money";
 
 export const UNTRACKED_COLOR = "#5f5d59";
+const pct = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 0 });
 
-/**
- * Where the money went: one strip split by category share, then a plain list
- * (colour key, share, amount) on the page itself, no card.
- */
+/** Show spending shares as a compact strip or individual bars. */
 export function CategorySpend({
+  compact = false,
   byCategory,
   catById,
   title = "Spending by category",
   emptyText = "Nothing spent yet.",
 }: {
+  compact?: boolean;
   byCategory: Record<string, number>;
   catById: Map<string, Category>;
   title?: string;
@@ -37,7 +37,6 @@ export function CategorySpend({
     });
   const total = rows.reduce((a, r) => a + r.cents, 0);
   const headingId = useId();
-  const pct = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 0 });
 
   return (
     <section aria-labelledby={headingId}>
@@ -49,7 +48,7 @@ export function CategorySpend({
       </div>
       {rows.length === 0 ? (
         <p className="px-1 text-sm text-muted-foreground">{emptyText}</p>
-      ) : (
+      ) : compact ? (
         <>
           <div className="mx-1 mb-1 flex h-2.5 gap-0.5" aria-hidden>
             {rows.map((r) => (
@@ -71,6 +70,19 @@ export function CategorySpend({
             ))}
           </ul>
         </>
+      ) : (
+        <ul className="space-y-4 px-1">
+          {rows.map((r) => (
+            <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-x-3 gap-y-2 text-sm">
+              <span className="truncate">{r.label}</span>
+              <span className="tabular text-xs text-muted-foreground">{pct.format(r.cents / total)}</span>
+              <span className="tabular font-semibold"><Money value={formatEUR(r.cents)} /></span>
+              <span className="col-span-full h-1.5 overflow-hidden rounded-full bg-accent" aria-hidden>
+                <span className="block h-full min-w-0.5 rounded-full" style={{ width: `${100 * r.cents / total}%`, backgroundColor: r.color }} />
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

@@ -37,19 +37,19 @@ export async function saveCategory(input: CategoryInput): Promise<ActionResult> 
   });
 }
 
-export async function moveCategory(categoryId: string, direction: "up" | "down"): Promise<ActionResult> {
-  const id = z.uuid().parse(categoryId);
+export async function moveCategory(categoryId: string, position: number): Promise<ActionResult> {
+  const parsed = z.uuid().safeParse(categoryId);
+  if (!parsed.success) return fail("Unknown category.");
+  const id = parsed.data;
   return run(async () => {
     const { supabase } = await requireUser();
     const cats = await loadCategories(supabase);
-    const idx = cats.findIndex((c) => c.id === id);
-    const j = direction === "up" ? idx - 1 : idx + 1;
-    if (idx < 0 || j < 0 || j >= cats.length) return;
-    const order = cats.map((c) => c.id);
-    [order[idx], order[j]] = [order[j], order[idx]];
-    for (const [i, cid] of order.entries()) {
-      const r = await supabase.from("categories").update({ sort_order: i + 1 }).eq("id", cid);
-      if (r.error) throw r.error;
-    }
+    const order = cats.map((entry) => entry.id);
+    const from = order.indexOf(id);
+    if (from < 0 || !Number.isInteger(position) || position < 0 || position >= order.length || from === position) return;
+    order.splice(from, 1);
+    order.splice(position, 0, id);
+    const { error } = await supabase.rpc("reorder_categories", { p_ids: order });
+    if (error) throw error;
   });
 }

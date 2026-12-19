@@ -7,7 +7,7 @@ import { planBillChange } from "@/lib/domain/bills";
 import { isoDate, todayIso, ymOfDate } from "@/lib/domain/dates";
 import { fromCents, toCents } from "@/lib/domain/money";
 import type { BillDef } from "@/lib/domain/newMonth";
-import { run, type ActionResult } from "./run";
+import { fail, run, type ActionResult } from "./run";
 
 const billInput = z.object({
   id: z.uuid().nullable(),
@@ -92,12 +92,17 @@ export async function saveBill(input: BillInput): Promise<ActionResult> {
       months,
     );
 
-    for (const u of plan.update) {
-      const r = await supabase
-        .from("items")
-        .update({ name: u.name, amount: fromCents(u.amountCents), category_id: u.categoryId })
-        .eq("id", u.id);
-      if (r.error) throw r.error;
+    if (plan.update.length) {
+      const updates = await Promise.all(
+        plan.update.map((u) =>
+          supabase
+            .from("items")
+            .update({ name: u.name, amount: fromCents(u.amountCents), category_id: u.categoryId })
+            .eq("id", u.id),
+        ),
+      );
+      const failed = updates.find((r) => r.error);
+      if (failed?.error) throw failed.error;
     }
     if (plan.remove.length) {
       const r = await supabase.from("items").delete().in("id", plan.remove);
@@ -122,21 +127,20 @@ export async function saveBill(input: BillInput): Promise<ActionResult> {
   });
 }
 
-/** Swaps a bill with its neighbour in the list. */
-export async function moveBill(billId: string, direction: "up" | "down"): Promise<ActionResult> {
-  const id = z.uuid().parse(billId);
+export async function moveBill(billId: string, position: number): Promise<ActionResult> {
+  const parsed = z.uuid().safeParse(billId);
+  if (!parsed.success) return fail("Unknown bill.");
+  const id = parsed.data;
   return run(async () => {
     const { supabase } = await requireUser();
     const bills = await loadBills(supabase);
-    const idx = bills.findIndex((b) => b.id === id);
-    const other = bills[direction === "up" ? idx - 1 : idx + 1];
-    if (idx < 0 || !other) return;
-    // Normalise order first so equal sort_order values can't get stuck.
-    const order = bills.map((b) => b.id);
-    [order[idx], order[bills.indexOf(other)]] = [other.id, id];
-    for (const [i, bid] of order.entries()) {
-      const r = await supabase.from("bills").update({ sort_order: i + 1 }).eq("id", bid);
-      if (r.error) throw r.error;
-    }
+    const order = bills.filter((bill) => bill.active).map((entry) => entry.id);
+    const from = order.indexOf(id);
+    if (from < 0 || !Number.isInteger(position) || position < 0 || position >= order.length || from === position) return;
+    order.splice(from, 1);
+    order.splice(position, 0, id);
+    order.push(...bills.filter((bill) => !bill.active).map((bill) => bill.id));
+    const { error } = await supabase.rpc("reorder_bills", { p_ids: order });
+    if (error) throw error;
   });
 }

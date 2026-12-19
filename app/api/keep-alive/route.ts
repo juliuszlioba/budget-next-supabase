@@ -13,15 +13,15 @@ export async function GET(request: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  // Plain client, no session: RLS may hide every row, but the query still
-  // reaches Postgres, which is all that counts as activity.
+  // Plain client, no session: calls a minimal SECURITY DEFINER RPC so anon
+  // needs zero table grants while still registering real Postgres activity.
   const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 
-  const { error } = await supabase.from("bills").select("id").limit(1);
+  const { error } = await supabase.rpc("keep_alive");
   if (error) {
     console.error("keep-alive query failed", error);
     return Response.json({ ok: false, error: error.message }, { status: 500 });

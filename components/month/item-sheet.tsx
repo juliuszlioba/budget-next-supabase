@@ -1,5 +1,8 @@
 "use client";
 
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { withToast } from "@/lib/action-toast";
 import { History } from "lucide-react";
@@ -7,8 +10,9 @@ import type { Category, Item, Month, NameMemory } from "@/lib/dal/types";
 import { createItem, deleteItem, updateItem, type ItemInput } from "@/lib/actions/items";
 import { creditBillMonthFor } from "@/lib/domain/billing";
 import { addMonths, daysInMonth, monthName, shortDate, ymKey, ymOfDate, isoDate, type YM } from "@/lib/domain/dates";
-import { formatEUR, formatPlain, parseAmount } from "@/lib/domain/money";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { cleanAmount, formatEUR, formatPlain, parseAmount } from "@/lib/domain/money";
+import { EditorSheet, useEditorGuard } from "@/components/editor-sheet";
+import { SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import dynamic from "next/dynamic";
 import { Switch } from "@/components/ui/switch";
@@ -45,19 +49,13 @@ type Props = {
 export function ItemSheet(props: Props) {
   const isDesktop = useIsDesktop();
   const { target, onClose } = props;
-  const dirtyRef = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const isOpen = target !== null;
   useEffect(() => {
     if (isOpen) void loadCalendar();
   }, [isOpen]);
-  // Closing by backdrop, swipe or Esc must not silently drop what was typed.
-  const requestClose = () => {
-    if (dirtyRef.current && !window.confirm("Discard this item? What you typed will be lost.")) return;
-    onClose();
-  };
   return (
-    <Sheet open={target !== null} onOpenChange={(o) => !o && requestClose()}>
+    <EditorSheet open={target !== null} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side={isDesktop ? "right" : "bottom"}
         // A new item starts at the amount, so the keyboard comes up ready for digits.
@@ -72,12 +70,11 @@ export function ItemSheet(props: Props) {
             key={target.mode === "edit" ? target.item.id : "add"}
             {...props}
             target={target}
-            dirtyRef={dirtyRef}
             amountRef={amountRef}
           />
         )}
       </SheetContent>
-    </Sheet>
+    </EditorSheet>
   );
 }
 
@@ -87,18 +84,6 @@ function toDate(iso: string) {
 }
 function fromDate(d: Date) {
   return isoDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
-}
-
-/**
- * Keeps the amount field to what parseAmount accepts: digits, one comma or point with up to
- * two decimals, and a leading minus for money back. Pasted "€ 1 234,50" becomes "1234,50".
- */
-function cleanAmount(raw: string) {
-  const negative = raw.trimStart().startsWith("-");
-  const [whole, ...rest] = raw.replace(/[^\d.,]/g, "").split(/([.,])/);
-  const sep = rest[0] ?? "";
-  const frac = rest.slice(1).join("").replace(/[.,]/g, "").slice(0, 2);
-  return `${negative ? "-" : ""}${whole.slice(0, 9)}${sep}${frac}`;
 }
 
 /** Default date for a new item: today if viewing this month, otherwise the 1st of the viewed month. */
@@ -117,11 +102,9 @@ function ItemForm({
   forecastCents,
   isReadOnly,
   applyOptimistic,
-  dirtyRef,
   amountRef,
 }: Props & {
   target: ItemSheetTarget;
-  dirtyRef: React.RefObject<boolean>;
   amountRef: React.RefObject<HTMLInputElement | null>;
 }) {
   const editing = target.mode === "edit" ? target.item : null;
@@ -150,6 +133,7 @@ function ItemForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  useEditorGuard({ amount, name, categoryId, date, paid, onCard, billMonth }, pending);
   const nameRef = useRef<HTMLInputElement>(null);
   const categoryRef = useRef<HTMLDivElement>(null);
   // Set when Enter is pressed before a category is chosen; the grid stays flagged until one is.
@@ -175,21 +159,12 @@ function ItemForm({
     );
   }
 
-  const dirty =
-    amount !== initial.amount || name !== initial.name || categoryId !== initial.categoryId || date !== initial.date;
-
-  // Share "has unsaved input" with the sheet, and warn before leaving the page.
+  const [saveError, setSaveError] = useState("");
+  const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    dirtyRef.current = dirty;
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      dirtyRef.current = false;
-    };
-  }, [dirty, dirtyRef]);
-
+    if (saveError && !pending) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [saveError, pending]);
+  const draftId = useRef<string | null>(null);
   const cents = parseAmount(amount);
   const isFuture = date > today;
   const effectivePaid = paidTouched ? paid : !isFuture;
@@ -245,7 +220,10 @@ function ItemForm({
   const canSave = cents !== null && name.trim() !== "" && categoryId !== null && !targetLocked && !pending;
 
   function save() {
-    if (cents === null || !categoryId) return;
+    if (!canSave || cents === null || !categoryId) return;
+    setSaveError("");
+    draftId.current ??= crypto.randomUUID?.() ?? null;
+    const requestId = draftId.current;
     const input: ItemInput = {
       name: name.trim(),
       amountCents: cents,
@@ -282,13 +260,13 @@ function ItemForm({
       } else if (editing && !landsHere) {
         applyOptimistic({ type: "remove", id: editing.id });
       }
-      onClose();
       const elsewhere = !landsHere || (onCard && !keepsParent);
       const where = onCard ? `${monthName(targetYm.month)}'s card bill` : `${monthName(targetYm.month)} ${targetYm.year}`;
       const success = elsewhere
         ? `${editing ? "Moved" : "Added"} ${input.name} to ${where}`
         : `${editing ? "Saved" : "Added"} ${input.name}`;
-      await withToast(editing ? updateItem(editing.id, input) : createItem(input), success);
+      const saved = await withToast(editing ? updateItem(editing.id, input) : createItem(input, requestId ?? undefined), success, setSaveError);
+      if (saved) onClose();
     });
   }
 
@@ -300,8 +278,7 @@ function ItemForm({
     }
     startTransition(async () => {
       applyOptimistic({ type: "remove", id: editing.id });
-      onClose();
-      await withToast(deleteItem(editing.id), `Deleted ${editing.name}`);
+      if (await withToast(deleteItem(editing.id), `Deleted ${editing.name}`)) onClose();
     });
   }
 
@@ -312,7 +289,7 @@ function ItemForm({
         <SheetDescription className="sr-only">Amount, name, category and date</SheetDescription>
       </SheetHeader>
 
-      <div className="flex flex-col gap-4 px-4 pt-3 pb-4">
+      <div inert={pending} className="flex flex-col gap-4 px-4 pt-3 pb-4">
         {/* The amount, set like the "Available now" figure on the month screen, and typed in place. */}
         <div>
           <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
@@ -364,7 +341,7 @@ function ItemForm({
               placeholder="0"
               aria-label={negative ? "Money back in euros" : "Amount in euros"}
               aria-invalid={amount !== "" && amount !== "-" && cents === null}
-              className="min-w-0 flex-1 bg-transparent caret-primary outline-none placeholder:text-muted-foreground/40"
+              className="min-w-0 flex-1 bg-transparent caret-primary outline-none placeholder:text-muted-foreground"
             />
           </label>
           {impact && (
@@ -401,6 +378,7 @@ function ItemForm({
               onFocus={() => setNameFocused(true)}
               onBlur={() => setTimeout(() => setNameFocused(false), 150)}
               name="name"
+              maxLength={120}
               placeholder="What did you pay for?"
               aria-label="Name"
               autoComplete="off"
@@ -484,23 +462,20 @@ function ItemForm({
               Pick a category
             </p>
           )}
-          <div
+          <RadioGroup
             className="grid grid-cols-5 gap-x-0.5 gap-y-1"
-            role="radiogroup"
+            value={categoryId} onValueChange={setCategoryId}
             aria-label="Category"
             aria-invalid={missingCategory || undefined}
           >
             {active.map((c) => {
               const on = categoryId === c.id;
               return (
-                <button
+                <Radio.Root
                   key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setCategoryId(c.id)}
+                  value={c.id}
                   className={cn(
-                    "flex min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 py-1.5 text-[11px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-xl px-0.5 py-1.5 text-[11px] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     on ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -518,10 +493,10 @@ function ItemForm({
                     }
                   />
                   <span className="w-full truncate text-center">{c.name}</span>
-                </button>
+                </Radio.Root>
               );
             })}
-          </div>
+          </RadioGroup>
         </div>
 
         <div className="flex flex-col divide-y divide-border border-b border-border text-sm">
@@ -584,18 +559,27 @@ function ItemForm({
           )}
         </div>
 
-        <Button onClick={save} disabled={!canSave} className="h-12 rounded-full text-base font-semibold">
-          {editing ? (
-            "Save"
-          ) : cents !== null ? (
-            // One span, so the button's gap doesn't split the € from its digits.
-            <span>
-              Add <Money value={formatEUR(Math.abs(cents))} />
-            </span>
-          ) : (
-            "Add"
-          )}
-        </Button>
+        {saveError && (
+          <div ref={errorRef} role="alert" className="rounded-xl bg-signal-soft p-3 text-sm">
+            <p className="font-semibold text-signal">Couldn’t save this item</p>
+            <p>Your entry is still here. {saveError}</p>
+          </div>
+        )}
+        <div className="flex gap-2">
+          {saveError && <SheetClose className="h-12 flex-1 rounded-full bg-accent font-medium">Cancel</SheetClose>}
+          <Button onClick={save} disabled={!canSave} className="h-12 flex-1 rounded-full text-base font-semibold">
+            {pending ? "Working…" : saveError ? "Retry save" : editing ? (
+              "Save"
+            ) : cents !== null ? (
+              // One span, so the button's gap doesn't split the € from its digits.
+              <span>
+                Add <Money value={formatEUR(Math.abs(cents))} />
+              </span>
+            ) : (
+              "Add"
+            )}
+          </Button>
+        </div>
         {editing && (
           <Button variant={confirmDelete ? "destructive" : "ghost"} onClick={remove} disabled={pending} className="h-11 rounded-full text-signal hover:text-signal">
             {confirmDelete ? "Confirm delete" : "Delete"}

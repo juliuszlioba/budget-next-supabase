@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/dal/auth";
 import { loadBills, loadCategories } from "@/lib/dal/budget";
 import { BillsScreen } from "@/components/bills/bills-screen";
 import { BillsSkeleton } from "@/components/skeletons";
+
+export const metadata: Metadata = { title: "Bills · Budget" };
 
 async function Bills() {
   const { supabase } = await requireUser();

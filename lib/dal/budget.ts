@@ -4,7 +4,7 @@ import { cache } from "react";
 import { requireUser, type Db } from "./auth";
 import type { Bill, Category, IncomeEntry, Item, Month, MonthData, NameMemory } from "./types";
 import { chainMonths } from "@/lib/domain/totals";
-import { compareYm, ymKey, type YM } from "@/lib/domain/dates";
+import { addMonths, compareYm, todayIso, ymKey, ymOfDate, type YM } from "@/lib/domain/dates";
 import { fromCents, toCents } from "@/lib/domain/money";
 import { monthsToCreate, planNewMonth } from "@/lib/domain/newMonth";
 
@@ -36,12 +36,13 @@ export async function loadBills(db: Db): Promise<Bill[]> {
   }));
 }
 
-async function loadMonthRows(db: Db) {
-  const { data, error } = await db
+async function loadMonthRows(db: Db, year?: number) {
+  const query = db
     .from("months")
     .select("*, income_entries(*), items(*)")
     .order("year")
     .order("month");
+  const { data, error } = await (year === undefined ? query : query.eq("year", year));
   if (error) throw error;
   return data;
 }
@@ -93,9 +94,36 @@ export type Budget = {
   byKey: Map<string, Month>;
 };
 
-/** Everything for the logged-in user, with carry-over chained across all months. Memoised per request. */
-export const getBudget = cache(async (): Promise<Budget> => {
+/** Furthest ahead `ensureMonth` will auto-create months (matches MonthPicker's next-year horizon). */
+export const MAX_FUTURE_MONTHS = 24;
+
+// Charts use income, savings and spending only. Carry-over affects balances alone.
+export async function getChartData(requested: number, current: YM) {
   const { supabase } = await requireUser();
+  const initialYear =
+    Number.isInteger(requested) && requested >= 2000 && requested <= current.year ? requested : current.year;
+  const [yearsRes, categories, bills, initialRows] = await Promise.all([
+    supabase.from("months").select("year").lte("year", current.year),
+    loadCategories(supabase),
+    loadBills(supabase),
+    loadMonthRows(supabase, initialYear),
+  ]);
+  if (yearsRes.error) throw yearsRes.error;
+  const years = [...new Set([...yearsRes.data.map((m) => m.year), current.year])].sort((a, b) => a - b);
+  const year = years.includes(requested) ? requested : current.year;
+  const rows = year === initialYear ? initialRows : await loadMonthRows(supabase, year);
+  const creditIds = new Set(bills.filter((b) => b.isCreditCard).map((b) => b.id));
+  const essentials = new Set(categories.filter((c) => c.isEssential).map((c) => c.id));
+  const elapsed = rows.filter(
+    (m) =>
+      (year < current.year || m.month <= current.month) &&
+      (m.items.length > 0 || m.income_entries.length > 0 || toCents(m.savings) !== 0),
+  );
+  return { categories, years, year, months: chainMonths(toMonthData(elapsed, creditIds), essentials) };
+}
+
+/** Loads everything for the logged-in user, with carry-over chained across all months. */
+export async function loadBudget(supabase: Db): Promise<Budget> {
   // One round trip: the months don't depend on the other two until they're mapped.
   const [categories, bills, monthRows] = await Promise.all([
     loadCategories(supabase),
@@ -107,6 +135,12 @@ export const getBudget = cache(async (): Promise<Budget> => {
   const essentials = new Set(categories.filter((c) => c.isEssential).map((c) => c.id));
   const months = chainMonths(monthData, essentials);
   return { categories, bills, months, byKey: new Map(months.map((m) => [m.key, m])) };
+}
+
+/** Everything for the logged-in user, with carry-over chained across all months. Memoised per request. */
+export const getBudget = cache(async (): Promise<Budget> => {
+  const { supabase } = await requireUser();
+  return loadBudget(supabase);
 });
 
 /**
@@ -116,6 +150,10 @@ export const getBudget = cache(async (): Promise<Budget> => {
  */
 export async function ensureMonth(target: YM): Promise<string> {
   const { supabase } = await requireUser();
+  const maxAllowed = addMonths(ymOfDate(todayIso()), MAX_FUTURE_MONTHS);
+  if (compareYm(target, maxAllowed) > 0) {
+    throw new Error("That date is too far in the future.");
+  }
 
   const existingMonth = await supabase
     .from("months")
@@ -210,22 +248,18 @@ export async function ensureMonth(target: YM): Promise<string> {
   return again.data.id;
 }
 
-/** Item names used before, most recent first, with their last category and amount. */
-export const getNameMemory = cache(async (): Promise<NameMemory[]> => {
-  const { supabase } = await requireUser();
-  const { data, error } = await supabase
-    .from("items")
-    .select("name, category_id, amount, created_at")
-    .order("created_at", { ascending: false })
-    .limit(1000);
-  if (error) throw error;
+/** Item names used before, most recent first, derived from already-loaded months without an extra DB query. */
+export function deriveNameMemory(months: Month[]): NameMemory[] {
+  const all = months.flatMap((m) => m.items);
+  all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const seen = new Set<string>();
   const out: NameMemory[] = [];
-  for (const it of data) {
-    const key = it.name.trim().toLowerCase();
-    if (seen.has(key)) continue;
+  for (const it of all) {
+    const trimmed = it.name.trim();
+    const key = trimmed.toLowerCase();
+    if (!key || seen.has(key)) continue;
     seen.add(key);
-    out.push({ name: it.name.trim(), categoryId: it.category_id, amountCents: toCents(it.amount) });
+    out.push({ name: trimmed, categoryId: it.categoryId, amountCents: it.amountCents });
   }
   return out;
-});
+}

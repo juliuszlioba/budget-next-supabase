@@ -7,7 +7,8 @@ import type { Month } from "@/lib/dal/types";
 import { updateMonthMeta } from "@/lib/actions/items";
 import { formatEUR, formatPlain, parseAmount } from "@/lib/domain/money";
 import { monthName } from "@/lib/domain/dates";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { EditorSheet, useEditorGuard } from "@/components/editor-sheet";
+import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +34,7 @@ export function IncomeSheet({
 }) {
   const isDesktop = useIsDesktop();
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <EditorSheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side={isDesktop ? "right" : "bottom"}
         className={cn(
@@ -43,7 +44,7 @@ export function IncomeSheet({
       >
         {open && <IncomeForm month={month} carryCents={carryCents} onDone={() => onOpenChange(false)} />}
       </SheetContent>
-    </Sheet>
+    </EditorSheet>
   );
 }
 
@@ -53,6 +54,7 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
   );
   const [savings, setSavings] = useState(plain(month.savingsCents));
   const [pending, startTransition] = useTransition();
+  useEditorGuard({ lines, savings }, pending);
 
   const update = (key: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -66,7 +68,8 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
     startTransition(async () => {
       const saved = await withToast(
         updateMonthMeta({
-          monthId: month.id,
+          monthId: month.id || null,
+          ym: { year: month.year, month: month.month },
           savingsCents,
           income: parsedLines.map((l) => ({ label: l.label.trim(), amountCents: l.cents!, isRecurring: l.isRecurring })),
         }),
@@ -89,27 +92,28 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
       <div className="flex flex-col gap-4 px-4 pb-4">
         <div className="flex flex-col gap-3">
           <Label>Income (€)</Label>
-          {lines.map((l) => (
-            <div key={l.key} className="rounded-xl bg-inset p-3">
+          {lines.map((l, i) => (
+            <div key={l.key} role="group" aria-label={`Income ${i + 1}: ${l.label || "Unnamed"}`} className="rounded-xl bg-inset p-3">
               <div className="flex gap-2">
                 <Input autoComplete="off"
                   value={l.label}
+                  maxLength={60}
                   onChange={(e) => update(l.key, { label: e.target.value })}
-                  aria-label="Income label"
+                  aria-label={`Income source ${i + 1}`}
                   className="h-10 flex-1 bg-card"
                 />
                 <Input autoComplete="off"
                   value={l.amount}
                   onChange={(e) => update(l.key, { amount: e.target.value })}
                   inputMode="decimal"
-                  aria-label="Income amount (€)"
+                  aria-label={`Amount in euros for ${l.label || "income"} (line ${i + 1})`}
                   aria-invalid={parseAmount(l.amount) === null}
                   className="tabular h-10 w-28 bg-card text-right"
                 />
                 <Button
                   variant="ghost"
-                  size="icon"
-                  aria-label="Remove income line"
+                  size="icon" className="size-11"
+                  aria-label={`Remove ${l.label || "income"} (line ${i + 1})`}
                   onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
                 >
                   <Trash2 className="size-4" />
@@ -123,8 +127,9 @@ function IncomeForm({ month, carryCents, onDone }: { month: Month; carryCents: n
           ))}
           <Button
             variant="outline"
+            disabled={lines.length >= 20}
             onClick={() =>
-              setLines((ls) => [...ls, { key: Date.now(), label: "Extra", amount: "", isRecurring: false }])
+              setLines((ls) => (ls.length >= 20 ? ls : [...ls, { key: Date.now(), label: "Extra", amount: "", isRecurring: false }]))
             }
           >
             <Plus className="size-4" /> Add income line

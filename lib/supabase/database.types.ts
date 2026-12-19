@@ -138,6 +138,18 @@ isOneToOne: false
             "is_demo":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"keep_alive":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"reorder_bills":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
+                           },
+"reorder_categories":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
+                           },
+"save_month_meta":
+{ Args: { "p_income": Json,"p_month_id": string,"p_savings": number }; Returns: undefined
+                           },
 "seed_demo_data":
 { Args: { "uid": string }; Returns: undefined
                            }

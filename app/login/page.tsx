@@ -14,7 +14,7 @@ export default function LoginPage() {
           <span className="text-lg font-semibold tracking-tight">Budget</span>
         </div>
 
-        <section className="rounded-3xl bg-card p-6 shadow-2xl shadow-black/40 ring-1 ring-border">
+        <section className="rounded-3xl bg-card p-6 shadow-2xl shadow-black/40">
           <h1 className="text-2xl font-semibold tracking-tight text-balance">Log in to your budget</h1>
           <p className="mt-1 mb-6 text-sm text-muted-foreground">Private access. Your data stays yours.</p>
           <LoginForm demo={demoCredentials() !== null} />

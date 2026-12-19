@@ -13,6 +13,7 @@ function gitSha() {
 }
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: process.env.DEV_TAILSCALE_HOST ? [process.env.DEV_TAILSCALE_HOST] : [],
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
     NEXT_PUBLIC_COMMIT_SHA: gitSha(),

@@ -6,7 +6,7 @@ import { fail, run, type ActionResult } from "./run";
 import { ensureMonth } from "@/lib/dal/budget";
 import { creditBillMonthFor } from "@/lib/domain/billing";
 import { isIsoDate, isoDate, ymKey, ymOfDate, type YM } from "@/lib/domain/dates";
-import { fromCents } from "@/lib/domain/money";
+import { fromCents, toCents } from "@/lib/domain/money";
 import { assertMonthsOpen, itemMonth } from "./lock";
 
 
@@ -57,11 +57,12 @@ async function creditBillItemFor(db: Db, ym: YM): Promise<{ itemId: string; mont
 
 
 export async function setPaid(itemId: string, paid: boolean): Promise<ActionResult> {
-  const id = z.uuid().parse(itemId);
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return fail("Unknown item.");
   return run(async () => {
     const { supabase } = await requireUser();
-    await assertMonthsOpen(await itemMonth(supabase, id));
-    const { error } = await supabase.from("items").update({ paid: Boolean(paid) }).eq("id", id);
+    await assertMonthsOpen(await itemMonth(supabase, id.data));
+    const { error } = await supabase.from("items").update({ paid: Boolean(paid) }).eq("id", id.data);
     if (error) throw error;
   });
 }
@@ -71,18 +72,19 @@ export async function setPaid(itemId: string, paid: boolean): Promise<ActionResu
  * (used when the purchases exceed the statement figure).
  */
 export async function reestimateCreditBill(itemId: string): Promise<ActionResult> {
-  const id = z.uuid().parse(itemId);
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return fail("Unknown item.");
   return run(async () => {
     const { supabase } = await requireUser();
-    await assertMonthsOpen(await itemMonth(supabase, id));
+    await assertMonthsOpen(await itemMonth(supabase, id.data));
     const { data: item, error } = await supabase
       .from("items")
       .select("parent_item_id, bills(is_credit_card)")
-      .eq("id", id)
+      .eq("id", id.data)
       .single();
     if (error) throw error;
     if (item.parent_item_id || !item.bills?.is_credit_card) throw new Error("Only a card bill can be estimated.");
-    const r = await supabase.from("items").update({ is_estimate: true }).eq("id", id);
+    const r = await supabase.from("items").update({ is_estimate: true }).eq("id", id.data);
     if (r.error) throw r.error;
   });
 }
@@ -100,7 +102,10 @@ const itemInput = z.object({
 
 export type ItemInput = z.infer<typeof itemInput>;
 
-export async function createItem(input: ItemInput): Promise<ActionResult> {
+export async function createItem(input: ItemInput, requestId?: string): Promise<ActionResult> {
+  const parsedId = z.uuid().optional().safeParse(requestId);
+  if (!parsedId.success) return fail("Invalid request.");
+  const id = parsedId.data;
   const parsed = itemInput.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
   const v = parsed.data;
@@ -110,6 +115,7 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
     if (v.onCard) {
       const { itemId, monthId } = await creditBillItemFor(supabase, v.billMonth ?? creditBillMonthFor(v.date));
       const { error } = await supabase.from("items").insert({
+        id,
         month_id: monthId,
         parent_item_id: itemId,
         name: v.name,
@@ -118,10 +124,12 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
         date: v.date,
         paid: true,
       });
+      if (error?.code === "23505") throw new Error("This item may already be saved. Check the month before adding it again.");
       if (error) throw error;
     } else {
       const monthId = await ensureMonth(ymOfDate(v.date));
       const { error } = await supabase.from("items").insert({
+        id,
         month_id: monthId,
         name: v.name,
         amount: fromCents(v.amountCents),
@@ -129,6 +137,7 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
         date: v.date,
         paid: v.paid,
       });
+      if (error?.code === "23505") throw new Error("This item may already be saved. Check the month before adding it again.");
       if (error) throw error;
     }
   });
@@ -167,6 +176,9 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Acti
       if (bill.error) throw bill.error;
       isCardBill = !!bill.data?.is_credit_card;
     }
+    if (isCardBill && v.onCard) {
+      throw new Error("A card bill can't be a card purchase.");
+    }
     if (isCardBill && ymKey(ymOfDate(v.date)) !== ymKey(current.months)) {
       throw new Error("A card bill can't move to another month. Pick a date in its own month.");
     }
@@ -195,7 +207,7 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Acti
 
     const monthId = await ensureMonth(ymOfDate(v.date));
     // Typing a new amount on an estimated bill confirms it (the real statement figure).
-    const amountChanged = Math.round(Number(current.amount) * 100) !== v.amountCents;
+    const amountChanged = toCents(current.amount) !== v.amountCents;
     const r = await supabase
       .from("items")
       .update({
@@ -211,11 +223,12 @@ export async function updateItem(itemId: string, input: ItemInput): Promise<Acti
 }
 
 export async function deleteItem(itemId: string): Promise<ActionResult> {
-  const id = z.uuid().parse(itemId);
+  const id = z.uuid().safeParse(itemId);
+  if (!id.success) return fail("Unknown item.");
   return run(async () => {
     const { supabase } = await requireUser();
-    await assertMonthsOpen(await itemMonth(supabase, id));
-    const { error } = await supabase.from("items").delete().eq("id", id);
+    await assertMonthsOpen(await itemMonth(supabase, id.data));
+    const { error } = await supabase.from("items").delete().eq("id", id.data);
     if (error) throw error;
   });
 }
@@ -226,11 +239,14 @@ const incomeLine = z.object({
   isRecurring: z.boolean(),
 });
 
-const monthMetaInput = z.object({
-  monthId: z.uuid(),
-  savingsCents: cents,
-  income: z.array(incomeLine).max(20),
-});
+const monthMetaInput = z
+  .object({
+    monthId: z.uuid().nullable().optional(),
+    ym: ymSchema.optional(),
+    savingsCents: cents,
+    income: z.array(incomeLine).max(20),
+  })
+  .refine((v) => Boolean(v.monthId || v.ym), "Unknown month.");
 
 export async function updateMonthMeta(input: z.infer<typeof monthMetaInput>): Promise<ActionResult> {
   const parsed = monthMetaInput.safeParse(input);
@@ -238,24 +254,25 @@ export async function updateMonthMeta(input: z.infer<typeof monthMetaInput>): Pr
   const v = parsed.data;
   return run(async () => {
     const { supabase } = await requireUser();
-    const month = await supabase.from("months").select("year, month").eq("id", v.monthId).single();
-    if (month.error) throw month.error;
-    await assertMonthsOpen(month.data);
-    const m = await supabase.from("months").update({ savings: fromCents(v.savingsCents) }).eq("id", v.monthId);
-    if (m.error) throw m.error;
-    const del = await supabase.from("income_entries").delete().eq("month_id", v.monthId);
-    if (del.error) throw del.error;
-    if (v.income.length) {
-      const ins = await supabase.from("income_entries").insert(
-        v.income.map((l, i) => ({
-          month_id: v.monthId,
-          label: l.label,
-          amount: fromCents(l.amountCents),
-          is_recurring: l.isRecurring,
-          sort_order: i,
-        })),
-      );
-      if (ins.error) throw ins.error;
+    let monthId: string;
+    if (v.monthId) {
+      const month = await supabase.from("months").select("year, month").eq("id", v.monthId).single();
+      if (month.error) throw month.error;
+      await assertMonthsOpen(month.data);
+      monthId = v.monthId;
+    } else {
+      await assertMonthsOpen(v.ym!);
+      monthId = await ensureMonth(v.ym!);
     }
+    const { error } = await supabase.rpc("save_month_meta", {
+      p_month_id: monthId,
+      p_savings: fromCents(v.savingsCents),
+      p_income: v.income.map((l) => ({
+        label: l.label,
+        amount: fromCents(l.amountCents),
+        is_recurring: l.isRecurring,
+      })),
+    });
+    if (error) throw error;
   });
 }

@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { formatCompactEUR, formatEUR, parseAmount, toCents } from "./money";
+import { cleanAmount, formatCompactEUR, formatEUR, parseAmount, toCents } from "./money";
+
+describe("cleanAmount", () => {
+  it("handles pasted formatted amounts with thousands separators", () => {
+    expect(cleanAmount("€1,234.50")).toBe("1234.50");
+    expect(cleanAmount("1,234.50")).toBe("1234.50");
+    expect(cleanAmount("1.234,50")).toBe("1234,50");
+    expect(cleanAmount("-€1,234.50")).toBe("-1234.50");
+    expect(cleanAmount("€ 1 234,50")).toBe("1234,50");
+    expect(cleanAmount("12,345.6")).toBe("12345.6");
+    expect(cleanAmount("1,234,567")).toBe("123456");
+  });
+
+  it("preserves normal incremental typing and ignores extra decimal digits", () => {
+    expect(cleanAmount("14.")).toBe("14.");
+    expect(cleanAmount("14,5")).toBe("14,5");
+    expect(cleanAmount("14,56")).toBe("14,56");
+    expect(cleanAmount("1,234")).toBe("1,23");
+    expect(cleanAmount("12.34.")).toBe("12.34");
+    expect(cleanAmount("1234567")).toBe("123456");
+  });
+});
 
 describe("parseAmount", () => {
   it("accepts comma and dot decimals", () => {

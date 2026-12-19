@@ -42,19 +42,25 @@ export function MonthPicker({
         render={
           <button
             type="button"
-            className="flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 py-0.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
+            className="-ml-2 flex min-h-11 max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-left outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring"
           />
         }
         aria-label={`${monthName(month.month)} ${month.year}, choose a month`}
       >
-        <span className="text-lg font-semibold tracking-tight">
-          {monthName(month.month)} {month.year}
+        <span className="text-base font-semibold tracking-tight whitespace-nowrap @min-[12rem]/title:text-lg sm:text-2xl">
+          <span className="hidden @min-[10.75rem]/title:inline">{monthName(month.month)}</span>
+          <span
+            aria-hidden="true"
+            data-short={monthShort(month.month)}
+            className="@min-[10.75rem]/title:hidden before:content-[attr(data-short)]"
+          />{" "}
+          {month.year}
         </span>
         <ChevronDown
           className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")}
         />
       </PopoverTrigger>
-      <PopoverContent align="center" className="@container/picker w-76 max-w-[95vw] max-h-[85dvh] gap-2 overflow-y-auto rounded-2xl p-3">
+      <PopoverContent align="start" className="@container/picker w-76 max-w-[95vw] max-h-[85dvh] gap-2 overflow-y-auto rounded-2xl p-3">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -95,7 +101,7 @@ export function MonthPicker({
                     isShown
                       ? "bg-primary font-semibold text-primary-foreground"
                       : cn("hover:bg-accent", hasItems ? "text-foreground" : "text-muted-foreground"),
-                    isCurrent && !isShown && "ring-1 ring-primary/60",
+                    isCurrent && !isShown && "bg-primary/10 text-primary",
                   )}
                 >
                   {monthShort(ym.month)}

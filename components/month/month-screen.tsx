@@ -265,52 +265,52 @@ export function MonthScreen({
 
   return (
     <div className="@container/month mx-auto w-full max-w-xl px-[min(4vw,1rem)] [overflow-wrap:anywhere] pt-4 lg:max-w-5xl lg:px-8 lg:pt-8">
-      <header className="mb-4 flex items-center justify-between">
-        <Link
-          href={`/month/${ymKey(prev)}`}
-          aria-label={monthName(prev.month)}
-          className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
-        >
-          <ChevronLeft className="size-5" />
-        </Link>
-        <div className="min-w-0 text-center">
-          <div className="flex items-center justify-center gap-1">
-            {locked && (
-              <button
-                type="button"
-                onClick={readOnly ? unlock : relock}
-                aria-label={readOnly ? "Month locked. Unlock to edit" : "Month unlocked. Lock again"}
-                title={readOnly ? "Locked. Tap to unlock" : "Unlocked. Tap to lock"}
-                className={cn(
-                  "flex size-[44px] shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent",
-                  readOnly ? "text-muted-foreground hover:text-foreground" : "text-signal",
-                )}
-              >
-                {readOnly ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
-              </button>
-            )}
-            <h1 className="min-w-0">
-              <MonthPicker
-                month={{ year: month.year, month: month.month }}
-                current={current}
-                firstYear={firstYear}
-                withItems={new Set(monthsWithItems)}
-              />
-            </h1>
-          </div>
-          {!isCurrent && (
-            <Link href="/" className="inline-flex min-h-11 items-center text-xs font-medium text-signal">
-              Back to this month
-            </Link>
+      <header className="mb-4">
+        <div className="flex items-center gap-2">
+          <h1 className="@container/title min-w-0 flex-1">
+            <MonthPicker
+              month={{ year: month.year, month: month.month }}
+              current={current}
+              firstYear={firstYear}
+              withItems={new Set(monthsWithItems)}
+            />
+          </h1>
+          {locked && (
+            <button
+              type="button"
+              onClick={readOnly ? unlock : relock}
+              aria-label={readOnly ? "Month locked. Unlock to edit" : "Month unlocked. Lock again"}
+              title={readOnly ? "Locked. Tap to unlock" : "Unlocked. Tap to lock"}
+              className={cn(
+                "flex size-[44px] shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent",
+                readOnly ? "text-muted-foreground hover:text-foreground" : "text-signal",
+              )}
+            >
+              {readOnly ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
+            </button>
           )}
+          <div className="ml-auto flex shrink-0 gap-2">
+            <Link
+              href={`/month/${ymKey(prev)}`}
+              aria-label={monthName(prev.month)}
+              className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground hover:text-foreground"
+            >
+              <ChevronLeft className="size-5" />
+            </Link>
+            <Link
+              href={`/month/${ymKey(next)}`}
+              aria-label={monthName(next.month)}
+              className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className="size-5" />
+            </Link>
+          </div>
         </div>
-        <Link
-          href={`/month/${ymKey(next)}`}
-          aria-label={monthName(next.month)}
-          className="flex size-[44px] shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground ring-1 ring-border hover:text-foreground"
-        >
-          <ChevronRight className="size-5" />
-        </Link>
+        {!isCurrent && (
+          <Link href="/" className="inline-flex min-h-11 items-center text-xs font-medium text-signal">
+            Back to this month
+          </Link>
+        )}
       </header>
 
       <div className="grid gap-4 @min-[42rem]/month:grid-cols-[minmax(0,1fr)_21.25rem] @min-[42rem]/month:items-start @min-[42rem]/month:gap-x-8">
@@ -336,7 +336,7 @@ export function MonthScreen({
           />
 
           {top.length === 0 && (
-            <p className="rounded-3xl bg-card px-4 py-10 text-center text-sm text-muted-foreground ring-1 ring-border">
+            <p className="rounded-3xl bg-card px-4 py-10 text-center text-sm text-muted-foreground">
               Nothing here yet. Tap <span className="font-semibold text-foreground">Add item</span> to log what you paid.
             </p>
           )}
@@ -363,7 +363,7 @@ export function MonthScreen({
             <Stat label="Savings" value={<Money value={formatEURWhole(totals.savingsCents)} />} onClick={openIncome} />
             <Stat label="Spending" value={<Money value={formatEURWhole(spentCents)} />} />
           </div>
-          <CategorySpend byCategory={spentByCategory} catById={catById} emptyText="Nothing spent yet this month." />
+          <CategorySpend compact byCategory={spentByCategory} catById={catById} emptyText="Nothing spent yet this month." />
         </aside>
       </div>
 
@@ -424,7 +424,7 @@ function BalanceCard(props: {
   ];
   if (ended) calculation.push(["To pay", -unpaidCents], ["To receive", props.pendingCents]);
   return (
-    <section className="@container/balance rounded-3xl bg-hero p-[min(5vw,1.25rem)] text-hero-foreground shadow-xl shadow-black/20 ring-1 ring-white/5 lg:p-6">
+    <section className="@container/balance rounded-3xl bg-hero p-[min(5vw,1.25rem)] text-hero-foreground shadow-xl shadow-black/20 lg:p-6">
       <div className="flex items-center justify-between text-sm opacity-80">
         <span>{balanceLabel}</span>
         <Wallet className="size-4.5 opacity-80" />
@@ -512,7 +512,7 @@ function BalanceCard(props: {
         <button
           type="button"
           onClick={props.onIncome}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-white/8 text-sm font-medium ring-1 ring-white/10 transition-colors hover:bg-white/12"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-white/8 text-sm font-medium transition-colors hover:bg-white/12"
         >
           Income &amp; savings
         </button>
@@ -545,7 +545,7 @@ function ListCard({ title, totalCents, children }: { title: string; totalCents: 
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <span className="tabular text-sm text-muted-foreground"><Money value={formatEUR(totalCents)} /></span>
       </div>
-      <ul className="rounded-3xl bg-card p-1.5 ring-1 ring-border">{children}</ul>
+      <ul className="rounded-3xl bg-card p-1.5">{children}</ul>
     </section>
   );
 }

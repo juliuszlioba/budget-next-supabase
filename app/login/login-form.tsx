@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const initial: LoginState = { error: null, email: "" };
 
 const field =
-  "h-12 w-full rounded-xl bg-inset pl-11 text-base text-foreground ring-1 ring-border outline-none transition-shadow placeholder:text-muted-foreground/70 focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-signal";
+  "h-12 w-full rounded-xl bg-inset pl-11 text-base text-foreground ring-1 ring-border outline-none transition-shadow placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring aria-invalid:ring-signal";
 
 export function LoginForm({ demo }: { demo: boolean }) {
   const [state, action, pending] = useActionState(login, initial);
@@ -60,7 +60,7 @@ export function LoginForm({ demo }: { demo: boolean }) {
             type="button"
             onClick={() => setShowPassword((s) => !s)}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
           </button>
@@ -101,11 +101,11 @@ export function LoginForm({ demo }: { demo: boolean }) {
 function DemoLogin() {
   const [error, action, pending] = useActionState(loginDemo, null);
   return (
-    <form action={action} className="mt-6 flex flex-col gap-3 border-t border-border pt-6">
+    <form action={action} className="mt-6 grid grid-cols-[1fr_auto] items-center gap-2">
       <button
         type="submit"
         disabled={pending}
-        className="flex h-12 items-center justify-center gap-2 rounded-full text-base font-semibold text-foreground ring-1 ring-border transition-[background-color,transform] hover:bg-accent active:scale-[0.98] disabled:opacity-70"
+        className="order-last flex h-12 items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-primary transition-[background-color,transform] hover:bg-accent active:scale-[0.98] disabled:opacity-70"
       >
         {pending ? (
           <>
@@ -113,12 +113,12 @@ function DemoLogin() {
           </>
         ) : (
           <>
-            <Sparkles className="size-4 text-primary" /> Try the demo
+            <Sparkles className="size-4 text-primary" /> Try demo
           </>
         )}
       </button>
-      <p aria-live="polite" className="text-center text-xs text-muted-foreground">
-        {error ? <span className="text-signal">{error}</span> : "Look around two years of made-up data. Nothing is saved."}
+      <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
+        {error ? <span className="text-signal">{error}</span> : <><strong className="block text-foreground">Explore a sample budget</strong>Read-only demo</>}
       </p>
     </form>
   );
