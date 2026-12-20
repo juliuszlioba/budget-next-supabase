@@ -60,6 +60,18 @@ export function parseAmount(input: string): number | null {
   return negative ? -cents : cents;
 }
 
+/** Strict euro entry. Only treat punctuation as grouping when a decimal separator disambiguates it. */
+export function parseBudgetEntry(raw: string): number | null {
+  const value = raw.trim().replace(/^(-?)€\s*|\s*€$/, "$1");
+  if (!/^-?[\d.,\s]+$/.test(value)) return null;
+  let normalized = value;
+  if (/^-?\d{1,3},\d{3}\.\d{1,2}$/.test(value)) normalized = value.replace(",", "");
+  else if (/^-?\d{1,3}\.\d{3},\d{1,2}$/.test(value)) normalized = value.replace(".", "");
+  else if (/\s/.test(value) && !/^-?\d{1,3}\s\d{3}([.,]\d{1,2})?$/.test(value)) return null;
+  const cents = parseAmount(normalized);
+  return cents !== null && Math.abs(cents) <= 99_999_999 ? cents : null;
+}
+
 /** Converts a numeric value from Postgres (number or string) into cents. */
 export function toCents(value: number | string | null | undefined): number {
   if (value === null || value === undefined) return 0;

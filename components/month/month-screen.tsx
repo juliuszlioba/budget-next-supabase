@@ -379,7 +379,14 @@ export function MonthScreen({
         isReadOnly={isReadOnly}
         applyOptimistic={(a) => applyOptimistic(a)}
       />
-      <IncomeSheet open={incomeOpen} onOpenChange={setIncomeOpen} month={month} carryCents={month.totals.carryCents} />
+      <IncomeSheet
+        open={incomeOpen}
+        onOpenChange={setIncomeOpen}
+        month={month}
+        totals={totals}
+        period={upcoming ? "future" : compareYm(month, current) < 0 ? "past" : "current"}
+        skipCarry={skipCarry}
+      />
     </div>
   );
 }

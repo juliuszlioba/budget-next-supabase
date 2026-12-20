@@ -14,7 +14,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       >
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-8 border-r bg-sidebar px-4 py-6 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-8 bg-sidebar px-4 py-6 lg:flex">
         <div className="flex items-center gap-2.5 px-2">
           <AppLogo className="size-9" />
           <span className="text-lg font-semibold tracking-tight">Budget</span>

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { cleanAmount, formatCompactEUR, formatEUR, parseAmount, toCents } from "./money";
+import { cleanAmount, formatCompactEUR, formatEUR, parseAmount, parseBudgetEntry, toCents } from "./money";
+
+describe("parseBudgetEntry", () => {
+  it.each([
+    ["€999,999.99", 99999999], ["-€1,234.50", -123450], ["1.234,50 €", 123450],
+    ["1\u202f234,50", 123450], ["0", 0], [",5", 50], ["-20", -2000],
+  ] as const)("reads %s in cents", (value, cents) => {
+    expect(parseBudgetEntry(value)).toBe(cents);
+  });
+
+  it.each(["", "1.234", "0,001", "1,23.45", "1 2", "€1,000,000.00", "1000000", "12abc", "1.99.99"])(
+    "rejects %s without truncating or rounding", (value) => expect(parseBudgetEntry(value)).toBeNull(),
+  );
+});
 
 describe("cleanAmount", () => {
   it("handles pasted formatted amounts with thousands separators", () => {
