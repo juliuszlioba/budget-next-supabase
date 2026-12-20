@@ -4,7 +4,7 @@ A private, single-user budget tracker. It's built mobile-first for logging payme
 
 Built with **Next.js 16**, **Supabase** (Postgres + Auth), **Tailwind CSS 4**, **shadcn/ui** and **Recharts**.
 
-![Month view on desktop](docs/screenshots/desktop-month.png)
+![Monthly balance, payments and spending on desktop and mobile](docs/screenshots/month.png)
 
 <sub>All screenshots use made-up demo data (see [Demo account](#demo-account)).</sub>
 
@@ -21,13 +21,11 @@ Below them are the items still **to pay**, marked with an orange ring, and the o
 
 Tap the month name at the top to jump to any other month. Months that have items are marked with a dot.
 
-<img src="docs/screenshots/mobile-month.png" alt="Month view on a phone" width="260">
-
 ### Quick add
 
 The **Add** button opens a sheet built for adding a payment in a few taps. Type the amount (the phone shows its number keyboard), name it, pick a category, and you're done. Recent names show up as chips that fill in the amount and category for you. You can pick any date or mark the payment as not paid yet. For a refund, tap **Mark as money back**: it's shown in green instead of with a minus sign.
 
-<img src="docs/screenshots/mobile-add.png" alt="Adding an item on a phone" width="260">
+![Adding an expense on desktop and mobile](docs/screenshots/add.png)
 
 ### Credit card
 
@@ -41,6 +39,10 @@ Rent, utilities, subscriptions and insurance are set up once on the **Bills** pa
 
 Each month has its own income lines: a recurring salary plus one-off extras such as a bonus or freelance work. It also has a savings amount, which is set aside before anything else is counted as available.
 
+The balance preview updates as you edit. Turn on **Copy to new months** for income you expect to receive every month.
+
+![Income sources, carry-over and savings rate on desktop and mobile](docs/screenshots/income.png)
+
 ### Charts
 
 Per year you get:
@@ -51,15 +53,13 @@ Per year you get:
 - spending per month, split by category (money back isn't counted here, so a refund never hides what you spent)
 - spending by category for the whole year
 
-![Charts on desktop](docs/screenshots/desktop-charts.png)
-
-<img src="docs/screenshots/mobile-charts.png" alt="Charts on a phone" width="260">
+![Yearly income, spending and savings charts on desktop and mobile](docs/screenshots/charts.png)
 
 ### Categories
 
 Rename, recolour and re-icon categories in **Settings**. Mark the essential ones there, and archive any you no longer use. Archived categories stay in your history.
 
-<img src="docs/screenshots/mobile-settings.png" alt="Category settings on a phone" width="260">
+![Category settings on desktop and mobile](docs/screenshots/settings.png)
 
 ### Mobile first
 
